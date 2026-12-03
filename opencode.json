@@ -35,12 +35,6 @@
             "output": 32768
           }
         },
-        "ds-flash-256k": {
-          "limit": {
-            "context": 262144,
-            "output": 65536
-          }
-        },
         "glm-flash-256k": {
           "limit": {
             "context": 262144,
@@ -125,13 +119,13 @@
       "model": "nvidia/ultra-256k"
     },
     "coder": {
-      "model": "nvidia/glm-flash-256k"
+      "model": "nvidia/glm-flash-1m"
     },
     "sweeper": {
-      "model": "nvidia/laguna-256k"
+      "model": "nvidia/glm-flash-1m"
     },
     "fast-worker": {
-      "model": "nvidia/glm-flash-256k"
+      "model": "nvidia/step-256k"
     },
     "vision-qa": {
       "model": "nvidia/vl-super-128k"
