@@ -1,0 +1,21 @@
+# DriftGuard
+
+**Rust IaC / Docker / IAM Blast-Radius Graph Analyzer + Python EPSS/OSV Risk Scorer + Next.js Attack-Path UI**
+
+DriftGuard parses Terraform (`.tf` HCL), `Dockerfile`, and AWS IAM JSON policies at native Rust speed, builds a resource-to-blast-radius attack graph, scores CVEs/misconfigurations with live **OSV.dev / NVD / EPSS** data (with deterministic offline mock fallback), outputs GitHub **SARIF** PR annotations, and visualizes attack paths in Next.js.
+
+## Published Internet Benchmark Reference (Benchmark Target)
+- **Testbed:** Bridgecrew **TerraGoat** deliberately vulnerable Terraform repository (plus synthetic multi-VPC/IAM graphs).
+- **Published Baselines:**
+  - **Trivy** (static Go scanner): typically completes local TerraGoat-scale scans in **< 1s** (~15–20% of Checkov's runtime).
+  - **Checkov** (Python graph scanner): typically **~5–6s** with 750+ policies and deeper graph checks.
+- **Chronos/DriftGuard Goal:** Measure and publish real DriftGuard Rust scan latency (ms), memory RSS, and rule recall side-by-side against Checkov/Trivy on TerraGoat (`benchmarks/results.json`) — never fabricate numbers.
+
+## 100% Free Deployment Stack (Zero Credit Card)
+- **CLI / GitHub Action:** Rust binary (`services/scanner-rs`)
+- **Risk Scorer API:** Python FastAPI (`services/scorer-py`) on **Hugging Face Spaces** (Docker CPU) or **Render**
+- **Frontend UI:** Next.js TypeScript (`apps/web`) on **Vercel Hobby** or **Cloudflare Pages**
+- **Persistence / Cache:** **Neon** Postgres + **Upstash** Redis (with local SQLite/in-memory fallbacks)
+- **Optional AWS Last:** `infra/aws-optional/` Terraform only
+
+Start with [`AGENT_INSTRUCTIONS.md`](./AGENT_INSTRUCTIONS.md) and [`PROGRESS.json`](./PROGRESS.json).

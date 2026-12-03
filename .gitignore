@@ -1,0 +1,17 @@
+/target/
+**/target/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+**/.next/
+**/out/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+*.db
+.DS_Store
+Thumbs.db
