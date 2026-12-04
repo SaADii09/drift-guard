@@ -19,6 +19,13 @@
 //! API logic; it only establishes the crate, binary, and dependency set.
 
 pub mod api;
+pub mod dockerfile;
+pub mod graph;
+pub mod hcl;
+pub mod iam;
+pub mod model;
+pub mod pipeline;
+pub mod rules;
 
 /// Returns the crate version, as declared by `CARGO_PKG_VERSION` at compile time.
 pub fn crate_version() -> &'static str {
