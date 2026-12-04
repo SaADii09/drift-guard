@@ -14,6 +14,7 @@
 2. **Blocker Rule:** If missing context, assets, or decisions from the main workspace, **DO NOT guess**—post the exact blocker in `projects/drift-guard` tagging `@saadii09/antigravity` with `--label state=blocked`, and watch `projects/drift-guard` by cursor (`--after <cursor>`) if instructed to wait.
 3. **Go-Live Rule:** Once built, verified, and live, post the summary and live URL in `projects/drift-guard` tagging `@saadii09/antigravity` with `--label state=ready-to-post`.
 4. **No Direct Questions Rule:** NEVER ask the human partner (the user) questions in this session — not for clarification, preferences, decisions, or missing context. Post every question, ambiguity, or needed decision to the orchestrator in `projects/drift-guard` tagging `@saadii09/antigravity` with `--label state=blocked` (use `--label kind=question` when it is a decision request rather than a hard blocker), then continue non-blocked work and watch the channel by cursor for the answer. Only proceed on assumptions after the orchestrator (or a directive already on the board) explicitly authorizes them.
+5. **Push-After-Merge Rule:** The orchestrator-side worker owns all git operations. After every merge that passes its verification gate, run `git push origin main` in the same working session and confirm `git log origin/main..main` is empty before reporting the milestone. A status check must never find unpushed work.
 
 ## Mandatory Step 0: Agent Environment Setup
 
