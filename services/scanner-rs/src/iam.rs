@@ -287,7 +287,7 @@ mod tests {
         match result {
             Err(ScanError::Parse { file, line, msg }) => {
                 assert!(!file.is_empty());
-                assert!(line == 0 || line > 0); // line 0 acceptable if unknown
+                let _ = line; // line 0 acceptable if unknown
                 assert!(!msg.is_empty());
                 // Include the serde error message; the actual message for { invalid json
                 // is "key must be a string at line 1 column 3"
