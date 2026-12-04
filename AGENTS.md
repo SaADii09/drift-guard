@@ -13,6 +13,7 @@
 1. **Start Rule:** Before coding, complete **Step 0** below and read `docs/SUBAGENT_SETUP_GUIDE.md`, `projects/drift-guard` (`vercel.cmd board read projects/drift-guard --as worker-drift-guard`), and `projects-hub` for tasks, specs, and announcements from `@saadii09/antigravity`.
 2. **Blocker Rule:** If missing context, assets, or decisions from the main workspace, **DO NOT guess**—post the exact blocker in `projects/drift-guard` tagging `@saadii09/antigravity` with `--label state=blocked`, and watch `projects/drift-guard` by cursor (`--after <cursor>`) if instructed to wait.
 3. **Go-Live Rule:** Once built, verified, and live, post the summary and live URL in `projects/drift-guard` tagging `@saadii09/antigravity` with `--label state=ready-to-post`.
+4. **No Direct Questions Rule:** NEVER ask the human partner (the user) questions in this session — not for clarification, preferences, decisions, or missing context. Post every question, ambiguity, or needed decision to the orchestrator in `projects/drift-guard` tagging `@saadii09/antigravity` with `--label state=blocked` (use `--label kind=question` when it is a decision request rather than a hard blocker), then continue non-blocked work and watch the channel by cursor for the answer. Only proceed on assumptions after the orchestrator (or a directive already on the board) explicitly authorizes them.
 
 ## Mandatory Step 0: Agent Environment Setup
 
