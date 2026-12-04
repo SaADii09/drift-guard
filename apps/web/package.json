@@ -6,7 +6,7 @@
     "dev": "next dev -p 3190",
     "build": "next build",
     "start": "next start -p 3190",
-    "lint": "next lint",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -15,9 +15,13 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.6",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "15.5.29",
+    "jiti": "^2.7.0",
     "typescript": "^6.0.3"
   }
 }
