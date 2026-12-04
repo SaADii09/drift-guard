@@ -1,13 +1,13 @@
 //! DriftGuard rules engine — deterministic security rule catalog.
 //!
-//! Task 5 scope: Terraform rules ([`evaluate_terraform`]) and IAM policy
-//! rules ([`evaluate_iam`]). Dockerfile rules (DG006, DG007, DG013-DG015)
-//! are added by Task 6 behind `evaluate_dockerfile`; [`RULE_IDS`] already
-//! enumerates the full 18-rule catalog.
+//! Scope: Terraform rules ([`evaluate_terraform`]), IAM policy rules
+//! ([`evaluate_iam`]), and Dockerfile rules ([`evaluate_dockerfile`]).
+//! [`RULE_IDS`] enumerates the full 18-rule catalog.
 //!
 //! Findings are sorted deterministically by `(rule_id, file, line, resource)`
 //! with missing file/line values sorting first.
 
+use crate::dockerfile::DockerInstruction;
 use crate::hcl::{AttributeValue, ResourceBlock};
 use crate::iam::IamStatement;
 use crate::model::{Finding, Severity};
@@ -41,6 +41,34 @@ const REMEDIATION_DG016: &str = "Scope Action to required permissions";
 const REMEDIATION_DG017: &str =
     "Add server_side_encryption_configuration with SSEAlgorithm = \"AES256\" or aws:kms";
 const REMEDIATION_DG018: &str = "Set publicly_accessible = false";
+
+// Dockerfile remediations, verbatim from the rule catalog.
+const REMEDIATION_DG006: &str = "Add USER <nonroot> after package installs";
+const REMEDIATION_DG007: &str =
+    "Use COPY with --chown; inject secrets at runtime via env/secret manager";
+const REMEDIATION_DG013: &str = "Use build args + runtime injection; never bake secrets";
+const REMEDIATION_DG014: &str = "Pin to explicit digest or semver tag";
+const REMEDIATION_DG015: &str = "Use multi-stage builds; drop privileges; clean apt cache";
+
+/// Case-insensitive markers that flag an `ADD` source as a secret file; a
+/// source ending in `.key` is also flagged.
+const ADD_SECRET_MARKERS: [&str; 5] = ["secret", "id_rsa", ".pem", ".env", "token"];
+
+/// Case-insensitive `KEY=` assignments that embed a secret in an `ENV` value.
+const ENV_SECRET_KEYS: [&str; 7] = [
+    "password=",
+    "passwd=",
+    "secret=",
+    "token=",
+    "api_key=",
+    "apikey=",
+    "access_key=",
+];
+
+/// Case-insensitive markers that flag a `RUN` as a package installation
+/// (`apt-get install`, `apt install`, `apk add`, `yum install`).
+const PACKAGE_INSTALL_MARKERS: [&str; 4] =
+    ["apt-get install", "apt install", "apk add", "yum install"];
 
 /// Evaluate all Terraform rules against parsed `resource`/`data` blocks.
 ///
@@ -413,6 +441,274 @@ fn statement_label(statement: &IamStatement, index: usize) -> String {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Dockerfile rules (DG006, DG007, DG013-DG015).
+// ---------------------------------------------------------------------------
+
+/// Evaluate all Dockerfile rules against parsed instructions.
+///
+/// Returns findings sorted by `(rule_id, file, line, resource)`.
+pub fn evaluate_dockerfile(instructions: &[DockerInstruction], file: &str) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    check_dg006_user_root(instructions, file, &mut findings);
+    check_dg007_add_secrets(instructions, file, &mut findings);
+    check_dg013_env_secrets(instructions, file, &mut findings);
+    check_dg014_latest_tag(instructions, file, &mut findings);
+    check_dg015_privileged(instructions, file, &mut findings);
+    sort_findings(&mut findings);
+    findings
+}
+
+/// Build a finding anchored to a Dockerfile instruction; the resource is the
+/// Dockerfile itself (`dockerfile:<file>`).
+fn docker_finding(
+    instruction: &DockerInstruction,
+    rule_id: &str,
+    severity: Severity,
+    message: String,
+    file: &str,
+    remediation: &str,
+) -> Finding {
+    Finding {
+        rule_id: rule_id.to_string(),
+        severity,
+        message,
+        resource: format!("dockerfile:{file}"),
+        file: Some(file.to_string()),
+        line: Some(instruction.line),
+        remediation: remediation.to_string(),
+    }
+}
+
+/// DG006 - Docker USER root: every explicit `USER root`/`USER 0` is flagged;
+/// a Dockerfile with instructions but no `USER` at all runs as implicit root
+/// and is flagged once at its first instruction.
+fn check_dg006_user_root(instructions: &[DockerInstruction], file: &str, out: &mut Vec<Finding>) {
+    let mut saw_user = false;
+    for instruction in instructions {
+        if instruction.instruction != "USER" {
+            continue;
+        }
+        saw_user = true;
+        if !is_root_user(&instruction.args) {
+            continue;
+        }
+        out.push(docker_finding(
+            instruction,
+            "DG006",
+            Severity::High,
+            format!(
+                "USER {} at line {} runs the image as root",
+                instruction.args.trim(),
+                instruction.line
+            ),
+            file,
+            REMEDIATION_DG006,
+        ));
+    }
+    if saw_user {
+        return;
+    }
+    let Some(first) = instructions.first() else {
+        return;
+    };
+    out.push(docker_finding(
+        first,
+        "DG006",
+        Severity::High,
+        format!(
+            "No USER instruction: image implicitly runs as root (first instruction at line {})",
+            first.line
+        ),
+        file,
+        REMEDIATION_DG006,
+    ));
+}
+
+/// DG007 - Docker ADD Secrets: an `ADD` whose build-context sources look like
+/// secret files. `COPY` is out of scope and remote (`http://`/`https://`)
+/// sources are not build-context files. One finding per `ADD` instruction.
+fn check_dg007_add_secrets(instructions: &[DockerInstruction], file: &str, out: &mut Vec<Finding>) {
+    for instruction in instructions {
+        if instruction.instruction != "ADD" {
+            continue;
+        }
+        let tokens: Vec<&str> = instruction.args.split_whitespace().collect();
+        // Everything before the final token is a source; a one-token `ADD`
+        // has no destination, so that token is treated as the source.
+        let source_end = if tokens.len() > 1 {
+            tokens.len() - 1
+        } else {
+            tokens.len()
+        };
+        for source in &tokens[..source_end] {
+            if is_remote_url(source) || !is_secret_like_path(source) {
+                continue;
+            }
+            out.push(docker_finding(
+                instruction,
+                "DG007",
+                Severity::High,
+                format!(
+                    "ADD {source} at line {} copies a likely secret into the image",
+                    instruction.line
+                ),
+                file,
+                REMEDIATION_DG007,
+            ));
+            break;
+        }
+    }
+}
+
+/// DG013 - Secrets in ENV: an `ENV` instruction whose assignments name a
+/// secret-like key (`password=`, `token=`, ...), case-insensitive.
+fn check_dg013_env_secrets(instructions: &[DockerInstruction], file: &str, out: &mut Vec<Finding>) {
+    for instruction in instructions {
+        if instruction.instruction != "ENV" {
+            continue;
+        }
+        let lowered = instruction.args.to_ascii_lowercase();
+        if !ENV_SECRET_KEYS.iter().any(|key| lowered.contains(key)) {
+            continue;
+        }
+        out.push(docker_finding(
+            instruction,
+            "DG013",
+            Severity::High,
+            format!(
+                "ENV at line {} embeds a secret-like variable in the image",
+                instruction.line
+            ),
+            file,
+            REMEDIATION_DG013,
+        ));
+    }
+}
+
+/// DG014 - Latest Image Tag: a `FROM` pinned to `:latest` or with no tag at
+/// all (implicit latest). Digest-pinned references are immutable, and the
+/// empty `scratch` base is not a mutable registry image, so both are exempt
+/// (this exemption for `scratch` is a documented choice).
+fn check_dg014_latest_tag(instructions: &[DockerInstruction], file: &str, out: &mut Vec<Finding>) {
+    for instruction in instructions {
+        if instruction.instruction != "FROM" {
+            continue;
+        }
+        let Some(image) = from_image_ref(&instruction.args) else {
+            continue;
+        };
+        if image.eq_ignore_ascii_case("scratch") || image.contains('@') {
+            continue;
+        }
+        // Compare against the last path segment so a registry port
+        // (`registry:5000/image`) is not mistaken for a tag.
+        let last_segment = image.rsplit('/').next().unwrap_or(image);
+        let Some((_, tag)) = last_segment.split_once(':') else {
+            out.push(docker_finding(
+                instruction,
+                "DG014",
+                Severity::Medium,
+                format!(
+                    "FROM {image} at line {} has no explicit image tag (implicit latest)",
+                    instruction.line
+                ),
+                file,
+                REMEDIATION_DG014,
+            ));
+            continue;
+        };
+        if !tag.eq_ignore_ascii_case("latest") {
+            continue;
+        }
+        out.push(docker_finding(
+            instruction,
+            "DG014",
+            Severity::Medium,
+            format!(
+                "FROM {image} at line {} uses the mutable 'latest' tag",
+                instruction.line
+            ),
+            file,
+            REMEDIATION_DG014,
+        ));
+    }
+}
+
+/// DG015 - Privileged Dockerfile Patterns: a `RUN` that installs packages
+/// while the effective user is root, with no later `USER` dropping to a
+/// non-root user. Implicit root (no `USER` yet) counts as running as root.
+fn check_dg015_privileged(instructions: &[DockerInstruction], file: &str, out: &mut Vec<Finding>) {
+    let mut effective_user_root = true;
+    for instruction in instructions {
+        if instruction.instruction == "USER" {
+            effective_user_root = is_root_user(&instruction.args);
+            continue;
+        }
+        if instruction.instruction != "RUN" || !effective_user_root {
+            continue;
+        }
+        let lowered = instruction.args.to_ascii_lowercase();
+        if !PACKAGE_INSTALL_MARKERS
+            .iter()
+            .any(|marker| lowered.contains(marker))
+        {
+            continue;
+        }
+        if drops_privileges_after(instructions, instruction.line) {
+            continue;
+        }
+        out.push(docker_finding(
+            instruction,
+            "DG015",
+            Severity::Medium,
+            format!(
+                "RUN at line {} installs packages as root without dropping privileges",
+                instruction.line
+            ),
+            file,
+            REMEDIATION_DG015,
+        ));
+    }
+}
+
+/// Whether a `USER` argument names root (`root` or `0`, optionally with a
+/// `:group` suffix).
+fn is_root_user(args: &str) -> bool {
+    let user = args.trim().split(':').next().unwrap_or("");
+    user.eq_ignore_ascii_case("root") || user == "0"
+}
+
+/// Whether a build-context path looks like a secret file (case-insensitive).
+fn is_secret_like_path(source: &str) -> bool {
+    let lowered = source.to_ascii_lowercase();
+    ADD_SECRET_MARKERS
+        .iter()
+        .any(|marker| lowered.contains(marker))
+        || lowered.ends_with(".key")
+}
+
+/// Whether a source is a remote URL rather than a build-context file.
+fn is_remote_url(source: &str) -> bool {
+    source.starts_with("http://") || source.starts_with("https://")
+}
+
+/// The image reference from `FROM` args: skips `--flag` options and takes the
+/// first remaining token (the optional `AS <name>` stage alias comes later).
+fn from_image_ref(args: &str) -> Option<&str> {
+    args.split_whitespace()
+        .find(|token| !token.starts_with("--"))
+}
+
+/// Whether any `USER` instruction after `line` switches to a non-root user.
+fn drops_privileges_after(instructions: &[DockerInstruction], line: u32) -> bool {
+    instructions.iter().any(|instruction| {
+        instruction.line > line
+            && instruction.instruction == "USER"
+            && !is_root_user(&instruction.args)
+    })
+}
+
 /// Sort findings by `(rule_id, file, line, resource)`; missing file/line sort
 /// first (`unwrap_or_default` semantics, fully deterministic).
 fn sort_findings(findings: &mut [Finding]) {
@@ -521,6 +817,7 @@ fn contains_open_cidr(value: &AttributeValue) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dockerfile::parse_dockerfile;
     use crate::hcl::parse_hcl;
     use crate::iam::parse_iam_policy;
 
@@ -528,6 +825,12 @@ mod tests {
     fn eval_tf(input: &str) -> Vec<Finding> {
         let doc = parse_hcl(input, "main.tf").expect("fixture must parse");
         evaluate_terraform(&doc.resources)
+    }
+
+    /// Parse a Dockerfile fixture and run the Docker evaluator on it.
+    fn eval_docker(input: &str) -> Vec<Finding> {
+        let doc = parse_dockerfile(input, "Dockerfile").expect("fixture must parse");
+        evaluate_dockerfile(&doc.instructions, "Dockerfile")
     }
 
     /// All findings carrying `rule_id`, in output order.
@@ -908,5 +1211,180 @@ resource "aws_instance" "safe" {
         let policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::bucket/*"]}]}"#;
         let iam_doc = parse_iam_policy(policy, "policy.json").expect("policy must parse");
         assert!(evaluate_iam(&iam_doc.statements, "policy.json").is_empty());
+    }
+
+    #[test]
+    fn dg006_docker_user_root() {
+        let findings = eval_docker("FROM ubuntu:20.04\nUSER root\nCMD [\"bash\"]");
+        let hits = with_rule(&findings, "DG006");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::High);
+        assert_eq!(hits[0].line, Some(2));
+        assert_eq!(hits[0].file.as_deref(), Some("Dockerfile"));
+        assert_eq!(hits[0].resource, "dockerfile:Dockerfile");
+        assert!(hits[0].message.contains("USER root"));
+        assert!(hits[0].message.contains("line 2"));
+
+        // `USER 0` is the numeric form of root.
+        let numeric = eval_docker("FROM ubuntu:20.04\nUSER 0\nCMD [\"bash\"]");
+        assert_eq!(with_rule(&numeric, "DG006").len(), 1);
+    }
+
+    #[test]
+    fn dg006_implicit_root_no_user_instruction() {
+        let findings = eval_docker("FROM ubuntu:20.04\nRUN apt-get update");
+        let hits = with_rule(&findings, "DG006");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::High);
+        // Implicit root is flagged at the first instruction's line.
+        assert_eq!(hits[0].line, Some(1));
+        assert!(hits[0].message.contains("implicitly"));
+    }
+
+    #[test]
+    fn dg006_no_finding_when_nonroot_user() {
+        let findings = eval_docker("FROM ubuntu:20.04\nUSER appuser");
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn dg007_docker_add_secrets() {
+        let findings = eval_docker("FROM alpine\nADD id_rsa /root/.ssh/");
+        let hits = with_rule(&findings, "DG007");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::High);
+        assert_eq!(hits[0].line, Some(2));
+        assert_eq!(hits[0].resource, "dockerfile:Dockerfile");
+        assert!(hits[0].message.contains("ADD"));
+        assert!(hits[0].message.contains("id_rsa"));
+
+        // COPY is out of scope for DG007.
+        let copy = eval_docker("FROM alpine:3.19\nCOPY id_rsa /root/.ssh/");
+        assert!(with_rule(&copy, "DG007").is_empty());
+
+        // Remote URLs are not build-context files.
+        let remote = eval_docker("FROM alpine:3.19\nADD https://example.com/x /dest");
+        assert!(with_rule(&remote, "DG007").is_empty());
+    }
+
+    #[test]
+    fn dg013_secrets_in_env() {
+        let findings = eval_docker("FROM alpine\nENV PASSWORD=secret123");
+        let hits = with_rule(&findings, "DG013");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::High);
+        assert_eq!(hits[0].line, Some(2));
+        assert_eq!(hits[0].resource, "dockerfile:Dockerfile");
+
+        // Benign variables do not trigger DG013.
+        let benign = eval_docker("FROM alpine:3.19\nENV FOO=bar");
+        assert!(with_rule(&benign, "DG013").is_empty());
+    }
+
+    #[test]
+    fn dg014_latest_image_tag() {
+        // Explicit `:latest` tag.
+        let latest = eval_docker("FROM ubuntu:latest");
+        let hits = with_rule(&latest, "DG014");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::Medium);
+        assert_eq!(hits[0].line, Some(1));
+
+        // No tag at all (implicit latest).
+        let untagged = eval_docker("FROM nginx");
+        let hits = with_rule(&untagged, "DG014");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::Medium);
+
+        // Pinned semver tag: no finding.
+        let pinned = eval_docker("FROM ubuntu:20.04");
+        assert!(with_rule(&pinned, "DG014").is_empty());
+
+        // Digest-pinned reference: no finding.
+        let digest = eval_docker("FROM nginx@sha256:aaaa");
+        assert!(with_rule(&digest, "DG014").is_empty());
+
+        // `scratch` is the empty base, not a mutable registry image: no
+        // finding (documented choice).
+        let scratch = eval_docker("FROM scratch");
+        assert!(with_rule(&scratch, "DG014").is_empty());
+    }
+
+    #[test]
+    fn dg015_privileged_patterns() {
+        // Root installs packages and privileges are never dropped.
+        let findings = eval_docker("FROM ubuntu:20.04\nUSER root\nRUN apt-get install -y curl");
+        let hits = with_rule(&findings, "DG015");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].severity, Severity::Medium);
+        assert_eq!(hits[0].line, Some(3));
+
+        // Privileges dropped to a non-root user afterwards: no finding.
+        let dropped =
+            eval_docker("FROM ubuntu:20.04\nUSER root\nRUN apt-get install -y curl\nUSER appuser");
+        assert!(with_rule(&dropped, "DG015").is_empty());
+
+        // Implicit root counts as running as root (documented behavior).
+        let implicit = eval_docker("FROM ubuntu:20.04\nRUN apt-get install -y curl");
+        let hits = with_rule(&implicit, "DG015");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].line, Some(2));
+    }
+
+    #[test]
+    fn docker_findings_sorted() {
+        let input = "FROM alpine\nUSER root\nENV TOKEN=abc123\nADD secret.txt /app/\nRUN apk add --no-cache curl";
+        let findings = eval_docker(input);
+        assert!(findings.len() >= 3);
+        let keys: Vec<(&str, &str, u32)> = findings
+            .iter()
+            .map(|f| {
+                (
+                    f.rule_id.as_str(),
+                    f.file.as_deref().unwrap_or(""),
+                    f.line.unwrap_or(0),
+                )
+            })
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                ("DG006", "Dockerfile", 2),
+                ("DG007", "Dockerfile", 4),
+                ("DG013", "Dockerfile", 3),
+                ("DG014", "Dockerfile", 1),
+                ("DG015", "Dockerfile", 5),
+            ]
+        );
+    }
+
+    #[test]
+    fn all_18_rule_ids_present() {
+        assert_eq!(RULE_IDS.len(), 18);
+        let mut seen = std::collections::BTreeSet::new();
+        for id in RULE_IDS {
+            assert_eq!(id.len(), 5, "{id} must match ^DG\\d{{3}}$");
+            assert!(id.starts_with("DG"), "{id} must match ^DG\\d{{3}}$");
+            assert!(
+                id[2..].bytes().all(|byte| byte.is_ascii_digit()),
+                "{id} must match ^DG\\d{{3}}$"
+            );
+            seen.insert(*id);
+        }
+        assert_eq!(seen.len(), 18, "rule IDs must be unique");
+        for number in 1..=18u32 {
+            let expected = format!("DG{number:03}");
+            assert!(
+                RULE_IDS.contains(&expected.as_str()),
+                "catalog is missing {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn clean_dockerfile_no_findings() {
+        let input = "FROM ubuntu:20.04\nRUN apt-get update && rm -rf /var/lib/apt/lists/*\nUSER appuser\nCOPY . /app";
+        let findings = eval_docker(input);
+        assert!(findings.is_empty());
     }
 }
