@@ -119,7 +119,7 @@
       "model": "nvidia/ultra-256k"
     },
     "coder": {
-      "model": "nvidia/lightning-256k"
+      "model": "nvidia/glm-flash-256k"
     },
     "sweeper": {
       "model": "nvidia/glm-flash-256k"
