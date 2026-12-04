@@ -1,0 +1,24 @@
+[package]
+name = "driftguard-scanner"
+version = "0.1.0"
+edition = "2021"
+description = "DriftGuard scanner: blast-radius analysis for Terraform, Docker, and IAM changes."
+license = "MIT"
+
+[lib]
+name = "driftguard_scanner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "driftguard"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
