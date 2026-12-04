@@ -20,9 +20,29 @@ Before modifying any source file or starting implementation Step 1, complete thi
 
 1. Read `AGENTS.md`, `AGENT_INSTRUCTIONS.md`, `SPEC.md`, `STEPS.md`, `PROGRESS.json`, and `docs/SUBAGENT_SETUP_GUIDE.md`.
 2. Read `projects/drift-guard` and `projects-hub` using `vercel.cmd board read ... --as worker-drift-guard`.
-3. Check configured subagent role models via `node .opencode/switch-model.mjs show` and validate `opencode.json` via `node -e "JSON.parse(require('fs').readFileSync('opencode.json','utf8'))"`.
+3. Check configured subagent role models via `bun .opencode/switch-model.mjs show` and validate `opencode.json` via `bun -e "JSON.parse(require('fs').readFileSync('opencode.json','utf8'))"`.
 4. Run baseline repository checks for whatever toolchain files already exist (skip tools whose manifests do not exist yet).
 5. Post a short acknowledgment in `projects/drift-guard` tagging `@saadii09/antigravity` confirming your worker environment is verified and ready before beginning implementation.
+
+## Mandatory Rules (Per PROJECTS_ROADMAP.md)
+
+### 1. 100% TypeScript + Bun-Only
+All web/JS-ecosystem code MUST be strict TypeScript (`.ts`/`.tsx`) executed via **Bun (`bun install`, `bun run`, `bunx`, `bun test`)** — zero plain `.js`/`.mjs` source files and zero `npm`/`npx`/`node`.
+
+### 2. Playwright Chromium Cache & Serial E2E Rule
+- Pin `@playwright/test@1.65.2` in `package.json`
+- Use shared `%LOCALAPPDATA%\ms-playwright` cache (`chromium-1255` already cached)
+- Check `chrome.exe` + `headless_shell` before installing
+- **Never run Playwright E2E concurrently with another repo**
+
+### 3. Dedicated Isolated Ports (Zero Collision)
+| Repo | Backend/API | Web |
+|------|-------------|-----|
+| `drift-guard` | `8190` / `8020` | `3190` |
+| `route-pulse` | `8200` / `8030` | `3200` |
+| `vox-bench` | `8090` / `8010` | `3010` |
+| `trace-vault` | `8080` / `8000` | `3000` |
+| `chronos-ledger` | `8180` / `8181` | `3180` |
 
 ## Strict Model Scope
 
@@ -65,8 +85,8 @@ After subagents finish, run the repository’s actual checks whose required proj
 - Rust: `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`
 - Go: `go test ./...`
 - Python: `python -m pytest`
-- Web/Next.js: `npm.cmd run lint`, `npm.cmd run typecheck`, and `npm.cmd run build`
-- OpenCode config: `node -e "JSON.parse(require('fs').readFileSync('opencode.json','utf8'))"` and `node .opencode/switch-model.mjs show`
+- Web/Next.js: `bun run lint`, `bun run typecheck`, and `bun run build`
+- OpenCode config: `bun -e "JSON.parse(require('fs').readFileSync('opencode.json','utf8'))"` and `bun .opencode/switch-model.mjs show`
 
 Failure handling:
 
@@ -82,7 +102,7 @@ Failure handling:
 If a subagent stalls or fails with HTTP 429, 502, 503, 504, 404, or a timeout, switch that subagent to the next model in its role chain using:
 
 ```bash
-node .opencode/switch-model.mjs next <planner|coder|sweeper|fast-worker|vision-qa>
+bun .opencode/switch-model.mjs next <planner|coder|sweeper|fast-worker|vision-qa>
 ```
 
 If the whole role chain is exhausted, continue on the Global Safety Net in this order:

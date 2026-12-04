@@ -7,11 +7,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
 const configPath = join(repoRoot, "opencode.json");
 
-const defaultModel = "nvidia/step-256k";
+const defaultModel = "nvidia/step-1m";
 const primaryModels = {
   planner: "nvidia/ultra-256k",
-  coder: "nvidia/glm-flash-1m",
-  sweeper: "nvidia/glm-flash-1m",
+  coder: "nvidia/lightning-256k",
+  sweeper: "nvidia/glm-flash-256k",
   "fast-worker": "nvidia/step-256k",
   "vision-qa": "nvidia/vl-super-128k",
 };
@@ -20,34 +20,39 @@ const roleChains = {
   planner: [
     "nvidia/ultra-256k",
     "nvidia/step-1m",
-    "nvidia/glm-flash-1m",
-  ],
-  coder: [
-    "nvidia/glm-flash-1m",
-    "nvidia/step-256k",
+    "nvidia/lightning-256k",
     "nvidia/glm-flash-256k",
   ],
+  coder: [
+    "nvidia/lightning-256k",
+    "nvidia/glm-flash-256k",
+    "nvidia/vl-super-128k",
+    "nvidia/step-256k",
+  ],
   sweeper: [
-    "nvidia/glm-flash-1m",
+    "nvidia/glm-flash-256k",
+    "nvidia/lightning-256k",
     "nvidia/step-1m",
-    "nvidia/laguna-256k",
+    "nvidia/step-256k",
   ],
   "fast-worker": [
     "nvidia/step-256k",
-    "nvidia/vl-super-128k",
+    "nvidia/lightning-256k",
     "nvidia/glm-flash-256k",
+    "nvidia/vl-super-128k",
   ],
   "vision-qa": [
     "nvidia/vl-super-128k",
-    "nvidia/step-256k",
     "nvidia/lightning-256k",
+    "nvidia/glm-flash-256k",
+    "nvidia/step-256k",
   ],
 };
 
 const globalSafetyNet = [
-  "nvidia/step-256k",
-  "nvidia/vl-super-128k",
   "nvidia/lightning-256k",
+  "nvidia/ultra-256k",
+  "nvidia/glm-flash-256k",
 ];
 
 const modelSequences = Object.fromEntries(

@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "nvidia/step-256k",
+  "model": "nvidia/step-1m",
   "default_agent": "build",
   "policies": [
     {
@@ -119,10 +119,10 @@
       "model": "nvidia/ultra-256k"
     },
     "coder": {
-      "model": "nvidia/glm-flash-1m"
+      "model": "nvidia/lightning-256k"
     },
     "sweeper": {
-      "model": "nvidia/glm-flash-1m"
+      "model": "nvidia/glm-flash-256k"
     },
     "fast-worker": {
       "model": "nvidia/step-256k"
