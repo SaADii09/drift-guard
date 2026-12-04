@@ -1,10 +1,10 @@
 # Build Progress — DriftGuard (`PROGRESS.md`)
 
-> **Status:** `ready_for_agent` · **Current Step:** `0` · **JSON:** [`PROGRESS.json`](./PROGRESS.json)
+> **Status:** `in_progress` · **Current Step:** `1` · **JSON:** [`PROGRESS.json`](./PROGRESS.json)
 
 | Step | Title | Status | Notes |
 |---:|---|---|---|
-| 0 | Environment & Toolchain Verification | `pending` | Verify `rustc`, `cargo`, `python`, `node`, `npm`, `git` |
+| 0 | Environment & Toolchain Verification | `complete` | rustc/cargo 1.100.1, bun 1.4.5, git 2.56.1, python 3.13.1, pip 25.0.1. `docker`/`trivy`/`checkov` absent -> fallbacks: bundled fixtures, offline EPSS/OSV mocks, native/SQLite persistence. |
 | 1 | Monorepo Scaffold & Env Templates | `pending` | |
 | 2 | Rust HCL/Docker/IAM Parser & Blast-Radius Engine | `pending` | |
 | 3 | SARIF 2.1.0 Exporter & Axum API | `pending` | |
