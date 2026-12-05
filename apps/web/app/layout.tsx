@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DriftGuard — IaC Blast-Radius Analyzer",
+  title: "DriftGuard — Attack-Path Explorer",
   description:
-    "Rust-powered Terraform / Dockerfile / IAM blast-radius analyzer with EPSS risk scoring.",
+    "Rust-powered Terraform / Dockerfile / IAM blast-radius analyzer with EPSS " +
+    "risk scoring: interactive attack-path graph, SARIF findings inspector and " +
+    "TerraGoat benchmark comparison.",
 };
 
 export default function RootLayout({
