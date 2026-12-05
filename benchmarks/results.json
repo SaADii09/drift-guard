@@ -1,0 +1,228 @@
+{
+  "binary": "services/scanner-rs/target/release/driftguard.exe",
+  "build": {
+    "built": true,
+    "release_build_ms": 304.437,
+    "tail": ""
+  },
+  "determinism": {
+    "consecutive_runs_compared": 2,
+    "sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
+    "stdout_byte_equal": true
+  },
+  "deterministic": true,
+  "environment": {
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cpu": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
+    "machine": "AMD64",
+    "os": "Windows 11 10.0.22631",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "python": "3.13.1",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  },
+  "expected_findings": 19,
+  "fixture_dir": "benchmarks/fixtures/terragoat-equiv",
+  "fixture_file_count": 16,
+  "generated_at": "2026-12-05T01:12:25.370981+00:00",
+  "memory": {
+    "memory_method": "ctypes psapi GetProcessMemoryInfo PeakWorkingSetSize (bytes) \u2014 stdlib fallback because CPython's resource module does not exist on Windows",
+    "peak_child_rss_bytes": 5001216,
+    "peak_child_rss_delta_bytes": 4096,
+    "peak_child_rss_raw_unit": "bytes (GetProcessMemoryInfo PeakWorkingSetSize)",
+    "per_run_peak_child_rss_bytes": [
+      4997120,
+      4993024,
+      4993024,
+      4993024,
+      5001216
+    ],
+    "unit_note": "Windows CPython has no `resource` module, so peak RSS comes from ctypes GetProcessMemoryInfo(PeakWorkingSetSize): peak WORKING SET in BYTES (physical memory; commit would be PeakPagefileUsage)."
+  },
+  "recall": {
+    "false_negatives": 0,
+    "false_positives": 0,
+    "mismatches": [],
+    "per_rule": {
+      "DG001": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG002": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG003": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG004": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG005": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG006": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG007": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG008": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 2
+      },
+      "DG009": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG010": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG011": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG012": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG013": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG014": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG015": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG016": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG017": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      },
+      "DG018": {
+        "false_negatives": 0,
+        "false_positives": 0,
+        "recall": 1.0,
+        "tp": 1
+      }
+    },
+    "recall": 1.0,
+    "true_positives": 19
+  },
+  "reference_not_measured": {
+    "checkov": {
+      "measured": false,
+      "source": "SPEC.md section 2 (reference baseline, not measured)",
+      "value": "~5-6s"
+    },
+    "driftguard": {
+      "measured": true,
+      "source": "benchmarks/bench_terragoat.py (this run)",
+      "value": "measured by this harness (see timing_ms)"
+    },
+    "trivy": {
+      "measured": false,
+      "source": "SPEC.md section 2 (reference baseline, not measured)",
+      "value": "<1s"
+    }
+  },
+  "run_count": 5,
+  "runs": [
+    {
+      "exit_code": 0,
+      "findings": 19,
+      "index": 1,
+      "peak_child_rss_bytes": 4997120,
+      "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
+      "wall_ms": 12.779
+    },
+    {
+      "exit_code": 0,
+      "findings": 19,
+      "index": 2,
+      "peak_child_rss_bytes": 4993024,
+      "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
+      "wall_ms": 14.855
+    },
+    {
+      "exit_code": 0,
+      "findings": 19,
+      "index": 3,
+      "peak_child_rss_bytes": 4993024,
+      "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
+      "wall_ms": 13.704
+    },
+    {
+      "exit_code": 0,
+      "findings": 19,
+      "index": 4,
+      "peak_child_rss_bytes": 4993024,
+      "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
+      "wall_ms": 14.355
+    },
+    {
+      "exit_code": 0,
+      "findings": 19,
+      "index": 5,
+      "peak_child_rss_bytes": 5001216,
+      "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
+      "wall_ms": 13.927
+    }
+  ],
+  "schema": "driftguard-benchmark/1",
+  "timing_ms": {
+    "max": 14.855,
+    "mean": 13.924,
+    "median": 13.927,
+    "min": 12.779,
+    "runs": 5
+  },
+  "tool": "driftguard scan <fixture_dir> --json (release binary)",
+  "warmup_wall_ms": 11.746
+}
