@@ -187,9 +187,9 @@ jobs:
         working-directory: apps/web
         run: bun run lint
 
-      - name: bun test
+      - name: bun run test
         working-directory: apps/web
-        run: bun test
+        run: bun run test
 
       # Works with no scanner API running (force-dynamic pages + client-side
       # fetches through the /api/** proxies). `bun run build` is the SPEC §2
