@@ -1,0 +1,76 @@
+# Build-context exclusions for the root Dockerfile (Hugging Face Spaces web image).
+# Goal: a small, secret-free context. The image only needs apps/web/** plus
+# benchmarks/results.json — everything else here is either a build artifact, a
+# test artifact, local state, or data the scanner side owns.
+
+# ---- Rust build output (services/scanner-rs) ----
+target/
+**/target/
+
+# ---- JS/TS dependencies and build output ----
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+**/out/
+dist/
+**/dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# ---- Python virtualenvs / caches / build metadata ----
+.venv/
+**/.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+**/.pytest_cache/
+
+# ---- Benchmark fixtures (scanner-side scan inputs) ----
+# The web image ships only benchmarks/results.json (read by the benchmark card);
+# the fixtures directory is the scanner's scan target and is not baked in.
+benchmarks/fixtures/**
+benchmarks/baseline_expected.json
+
+# ---- Local state: env files, databases, Playwright output ----
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+playwright-report/
+**/playwright-report/
+test-results/
+**/test-results/
+
+# ---- VCS, editor and OS noise ----
+.git/
+**/.git/
+.gitignore
+.gitattributes
+.DS_Store
+Thumbs.db
+*.swp
+
+# ---- Documentation screenshots (never needed inside the image) ----
+docs/screenshots/
+**/screenshots/
+
+# ---- Repo tooling config that has no business in a public image ----
+.opencode/
+AGENTS.md
+AGENT_INSTRUCTIONS.md
+SPEC.md
+STEPS.md
+PROGRESS.json
+PROGRESS.md
+
+# ---- Docker build inputs (copying these would only invalidate the cache) ----
+Dockerfile
+.dockerignore
+infra/
