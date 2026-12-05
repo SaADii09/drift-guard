@@ -38,9 +38,11 @@ test("benchmark card shows measured figures and labelled reference rows", async 
   await expect(referenceTags.nth(0)).toHaveText("reference, not measured");
   await expect(referenceTags.nth(1)).toHaveText("reference, not measured");
 
-  // The raw reference strings are shown verbatim, never fabricated.
-  await expect(card.getByText("<1s")).toBeVisible();
-  await expect(card.getByText("~5-6s")).toBeVisible();
+  // The raw reference strings are shown verbatim, never fabricated. Scoped to
+  // `.bench-value` because the footnote also quotes these figures (a bare
+  // getByText would resolve to two elements and trip strict mode).
+  await expect(card.locator(".bench-value", { hasText: "<1s" })).toBeVisible();
+  await expect(card.locator(".bench-value", { hasText: "~5-6s" })).toBeVisible();
 
   await card.screenshot({ path: screenshotPath("benchmark-card.png") });
 });

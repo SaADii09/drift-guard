@@ -1,6 +1,6 @@
 # DriftGuard — TerraGoat-Equivalent Benchmark Report
 
-Generated: 2026-12-05T18:02:00.463648+00:00
+Generated: 2026-12-05T18:28:42.715195+00:00
 
 ## What this measures
 
@@ -21,19 +21,19 @@ bundled vulnerable fixture set `benchmarks/fixtures/terragoat-equiv` (16 files, 
 
 | run | wall ms | findings | exit code | child peak RSS (bytes) |
 | --- | --- | --- | --- | --- |
-| 1 | 13.186 | 19 | 0 | 4972544 |
-| 2 | 13.439 | 19 | 0 | 4960256 |
-| 3 | 14.207 | 19 | 0 | 4968448 |
-| 4 | 13.713 | 19 | 0 | 4964352 |
-| 5 | 14.290 | 19 | 0 | 4960256 |
+| 1 | 13.182 | 19 | 0 | 4960256 |
+| 2 | 14.551 | 19 | 0 | 4960256 |
+| 3 | 14.951 | 19 | 0 | 4947968 |
+| 4 | 15.722 | 19 | 0 | 4956160 |
+| 5 | 15.199 | 19 | 0 | 4964352 |
 
-min **13.186 ms** · median **13.713 ms** · max **14.290 ms** · mean 13.767 ms over 5 measured runs (warmup 16.729 ms excluded).
+min **13.182 ms** · median **14.951 ms** · max **15.722 ms** · mean 14.721 ms over 5 measured runs (warmup 42.160 ms excluded).
 
 Wall time includes process spawn; the release build itself (0 ms) is reported separately and excluded from the headline numbers.
 
 ## Memory (peak child RSS)
 
-- Peak child RSS: **4972544 bytes** across 5 measured runs.
+- Peak child RSS: **4964352 bytes** across 5 measured runs.
 - Method: ctypes psapi GetProcessMemoryInfo PeakWorkingSetSize (bytes) — stdlib fallback because CPython's resource module does not exist on Windows
 - Raw unit: bytes (GetProcessMemoryInfo PeakWorkingSetSize)
 - Windows CPython has no `resource` module, so peak RSS comes from ctypes GetProcessMemoryInfo(PeakWorkingSetSize): peak WORKING SET in BYTES (physical memory; commit would be PeakPagefileUsage).
