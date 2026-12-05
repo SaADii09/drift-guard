@@ -23,3 +23,11 @@ dev = [
 
 [tool.setuptools]
 packages = ["app"]
+
+[tool.pytest.ini_options]
+# The grader/monkeypatch fixtures drive the async paths from sync test bodies,
+# so pytest-asyncio must not require an explicit marker on each test.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q"
