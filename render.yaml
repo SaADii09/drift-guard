@@ -1,0 +1,117 @@
+# DriftGuard — free-first Render Blueprint (Step 9).
+#
+# Deploy topology
+# ---------------
+#   Render (this file, free tier)      -> driftguard-scanner  (Rust/axum, :8190 local)
+#                                       -> driftguard-scorer  (Python/uvicorn, :8020 local)
+#   Hugging Face Spaces (root Dockerfile, port 7860) -> DriftGuard web UI (Next.js)
+#   Vercel (apps/web/vercel.json)                     -> DriftGuard web UI (Next.js)
+#
+#   The web app is the only piece that talks to the scanner: it reads the
+#   scanner's `SCANNER_API_URL` at request time (apps/web/lib/scanner-api.ts)
+#   and falls back to its cold-start banner when that upstream is asleep, which
+#   is exactly what a free Render service does after ~15 minutes idle.
+#
+# Zero-cost-first contract (mirrors `.env.example`)
+# -------------------------------------------------
+#   * Both services boot with NO environment variables set. Nothing below is a
+#     hard requirement: every optional entry uses `sync: false`, which only makes
+#     Render *offer* the variable in the Dashboard — it sets nothing by itself.
+#   * No Render Postgres and no Render Key Value instance is declared. The code
+#     is a stateless process with local fallbacks today (in-memory cache,
+#     deterministic offline EPSS/OSV fixtures), and this Blueprint deliberately
+#     refuses to claim persistence the code does not have.
+#   * `region: oregon` is Render's default region and keeps both services
+#     co-located. `frankfurt` is the EU alternative — but region cannot be
+#     changed after a service is created, so choose deliberately before syncing.
+#
+# Auto-deploy: `branch: main` + `autoDeployTrigger: commit` redeploy on every
+# push to main. (`autoDeploy` is the deprecated spelling of the same setting.)
+# Blueprint file changes always sync, regardless of any service build filter.
+
+services:
+  # ---------------------------------------------------------------- scanner --
+  - type: web
+    name: driftguard-scanner
+    runtime: rust # Render native Rust runtime — no Dockerfile needed.
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    # No `rootDir`: the build/start commands run from the repository root so the
+    # scanner's working directory matches the documented scan path
+    # (`benchmarks/fixtures/terragoat-equiv`, the default in apps/web/lib/defaults.ts).
+    buildCommand: cargo build --release --locked --manifest-path services/scanner-rs/Cargo.toml --bin driftguard
+    # `serve --port $PORT` uses the CLI flag, which overrides DRIFTGUARD_PORT, so
+    # Render's injected PORT is honored without extra wiring.
+    startCommand: ./services/scanner-rs/target/release/driftguard serve --port $PORT
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - services/scanner-rs/** # ignore unrelated repo churn
+    envVars:
+      # ---- Optional upgrades only (blank today = supported default) ----
+      # Persistence: optional Neon Postgres (blank = local SQLite fallback).
+      - key: DATABASE_URL
+        sync: false
+      # Cache: optional Upstash Redis (blank = in-memory fallback).
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+    # NOTE (honest prerequisite, outside this file's scope): the scanner binds a
+    # loopback listener today — services/scanner-rs/src/main.rs:112 builds it
+    # with `SocketAddr::from(([127, 0, 0, 1], port))`. Render (and every PaaS or
+    # container) can only reach a service bound to 0.0.0.0, so this service's
+    # health check passes once that one line binds the all-interfaces address (or
+    # a `--host` flag / `DRIFTGUARD_HOST` override is added next to DRIFTGUARD_PORT).
+    # The port half is already handled above via `serve --port $PORT`.
+    # Build-time note: cargo compiles the whole axum/tokio tree on a 0.1 vCPU /
+    # 512 MB free instance, so the first build is slow. It is memory-tight too —
+    # if it is OOM-killed, the fallback is a manual deploy with a larger instance
+    # size for the build (Render's plan applies to the running instance) or a
+    # pre-built binary, neither of which needs any code change.
+
+  # ---------------------------------------------------------------- scorer --
+  - type: web
+    name: driftguard-scorer
+    runtime: python
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    # `rootDir` makes Render run build/start inside services/scorer-py, so
+    # `pip install -e .` here is the repo-root form of `pip install -e
+    # services/scorer-py`, and `uvicorn app.main:app ...` (documented in
+    # services/scorer-py/README.md) resolves `app/` from that directory.
+    rootDir: services/scorer-py
+    buildCommand: pip install -e .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - services/scorer-py/**
+    envVars:
+      # Render requires a fully-qualified value for PYTHON_VERSION; 3.13.5
+      # satisfies `requires-python >= 3.11` in services/scorer-py/pyproject.toml.
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      # ---- Optional upgrades only (blank today = supported default) ----
+      # Persistence: optional Neon Postgres (blank = local SQLite fallback).
+      - key: DATABASE_URL
+        sync: false
+      # Cache: optional Upstash Redis (blank = in-memory fallback).
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      # Enrichment APIs (free, keyless): the scorer's defaults live in
+      # services/scorer-py/app/enrichment.py — OSV https://api.osv.dev and
+      # EPSS https://api.first.org/data/v1/epss — with a deterministic offline
+      # fixture fallback when either is unreachable or rate-limited. Nothing reads
+      # these variables today, so leaving them unset keeps those documented
+      # defaults; setting them is a harmless forward-compatible upgrade.
+      - key: OSV_API_URL
+        sync: false
+      - key: EPSS_API_URL
+        sync: false
