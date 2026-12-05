@@ -43,11 +43,16 @@ enum Command {
         #[arg(value_name = "PATH")]
         path: PathBuf,
     },
-    /// Serve the Axum HTTP API on 127.0.0.1 (default port 8190).
+    /// Serve the Axum HTTP API (default 0.0.0.0:8190; override with --host/--port or DRIFTGUARD_HOST/DRIFTGUARD_PORT).
     Serve {
         /// TCP port to bind. Overrides the DRIFTGUARD_PORT environment variable.
         #[arg(long)]
         port: Option<u16>,
+        /// IP address to bind. Defaults to 0.0.0.0 so cloud health checks
+        /// (Render, App Runner, HF) can reach the service; use 127.0.0.1 to
+        /// restrict to the local machine. Overrides DRIFTGUARD_HOST.
+        #[arg(long)]
+        host: Option<String>,
     },
 }
 
@@ -84,7 +89,7 @@ fn main() {
                 process::exit(1);
             }
         },
-        Some(Command::Serve { port }) => {
+        Some(Command::Serve { port, host }) => {
             let port = port
                 .or_else(|| {
                     std::env::var("DRIFTGUARD_PORT")
@@ -92,8 +97,11 @@ fn main() {
                         .and_then(|value| value.parse::<u16>().ok())
                 })
                 .unwrap_or(8190);
+            let host = host
+                .or_else(|| std::env::var("DRIFTGUARD_HOST").ok())
+                .unwrap_or_else(|| "0.0.0.0".to_string());
             let rt = tokio::runtime::Runtime::new().expect("driftguard: tokio runtime");
-            if let Err(err) = rt.block_on(serve(port)) {
+            if let Err(err) = rt.block_on(serve(&host, port)) {
                 eprintln!("driftguard: serve failed: {err}");
                 process::exit(1);
             }
@@ -105,11 +113,19 @@ fn main() {
     }
 }
 
-/// Serve the Axum HTTP API on `127.0.0.1:<port>` until a shutdown signal
-/// (Ctrl-C) is received.
-async fn serve(port: u16) -> Result<(), std::io::Error> {
+/// Serve the Axum HTTP API on `<host>:<port>` until a shutdown signal
+/// (Ctrl-C) is received. Default host `0.0.0.0` binds every interface so
+/// container/platform health checks (Render, AWS App Runner, HF Spaces) can
+/// reach the API; pass `--host 127.0.0.1` to stay local-only.
+async fn serve(host: &str, port: u16) -> Result<(), std::io::Error> {
+    let ip: std::net::IpAddr = host.parse().map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("invalid bind host {host:?}: expected an IP address"),
+        )
+    })?;
     let app = api::app();
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -220,7 +236,13 @@ mod tests {
     #[test]
     fn serve_subcommand_exists() {
         let cli = Cli::try_parse_from(["driftguard", "serve"]).expect("serve must parse");
-        assert!(matches!(cli.command, Some(Command::Serve { port: None })));
+        assert!(matches!(
+            cli.command,
+            Some(Command::Serve {
+                port: None,
+                host: None
+            })
+        ));
     }
 
     #[test]
@@ -229,7 +251,23 @@ mod tests {
             .expect("serve --port must parse");
         assert!(matches!(
             cli.command,
-            Some(Command::Serve { port: Some(9999) })
+            Some(Command::Serve {
+                port: Some(9999),
+                host: None
+            })
+        ));
+    }
+
+    #[test]
+    fn serve_host_flag_parsed() {
+        let cli = Cli::try_parse_from(["driftguard", "serve", "--host", "127.0.0.1"])
+            .expect("serve --host must parse");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Serve {
+                port: None,
+                host: Some(ref h)
+            }) if h == "127.0.0.1"
         ));
     }
 
