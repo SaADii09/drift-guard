@@ -1,6 +1,6 @@
 # Build Progress — DriftGuard (`PROGRESS.md`)
 
-> **Status:** `in_progress` · **Current Step:** `7` · **JSON:** [`PROGRESS.json`](./PROGRESS.json)
+> **Status:** `in_progress` · **Current Step:** `7` (E2E held for slot) · **JSON:** [`PROGRESS.json`](./PROGRESS.json)
 
 | Step | Title | Status | Notes |
 |---:|---|---|---|
@@ -11,6 +11,6 @@
 | 4 | TerraGoat Benchmark Harness | `complete` | Bundled equivalent fixtures (16 files, all 18 rules, 4 true-negatives); stdlib harness with Windows memory fallback. Measured: median scan ~13–14 ms, RSS ~5.0 MB, recall 1.0000 (19 TP, 0 FP/FN), deterministic. Trivy/Checkov figures labeled reference-not-measured. |
 | 5 | Python FastAPI EPSS/OSV Scorer & Pytest | `complete` | OSV.dev + FIRST EPSS enrichment (live verified: Log4Shell EPSS 0.99999), deterministic offline fixture fallback, composite 0–100 scores, `POST /score/findings`. 79 pytest passed. |
 | 6 | Next.js Attack-Path UI & Cold-Start Banner | `complete` | Proxy routes to the 8190 API (timeout+retry+503), SVG Attack-Path Explorer (deterministic layout), findings filter, benchmark card (reference-labeled), cold-start banner with backoff. 77 bun tests; build green with scanner down; live smoke verified. |
-| 7 | Full Self-Test Suite & Playwright E2E | `pending` | |
-| 8 | GitHub Actions CI & Acceptance Check | `pending` | |
-| 9 | Free-First Deploy Manifests & Optional AWS IaC | `pending` | |
+| 7 | Full Self-Test Suite & Playwright E2E | `in_progress` | `scripts/verify.ts` 10/10 gates PASSED on main; 6 serial Playwright specs authored (screenshots to `docs/screenshots/`); E2E run HELD for the exclusive slot (`state=unblocked` pending). |
+| 8 | GitHub Actions CI & Acceptance Check | `complete` | 5 parallel jobs (rust/python+benchmark-gate/web/serial e2e/sarif-self-scan), pinned actions, screenshot artifacts. |
+| 9 | Free-First Deploy Manifests & Optional AWS IaC | `complete` | Render (scanner+scorer free tier), HF Spaces web Dockerfile (:7860), vercel.json, optional AWS ECR+App Runner; scanner bind-host fix (0.0.0.0 default) unblocked cloud health checks. |
