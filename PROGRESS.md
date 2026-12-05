@@ -1,6 +1,6 @@
 # Build Progress — DriftGuard (`PROGRESS.md`)
 
-> **Status:** `in_progress` · **Current Step:** `4` · **JSON:** [`PROGRESS.json`](./PROGRESS.json)
+> **Status:** `in_progress` · **Current Step:** `5` · **JSON:** [`PROGRESS.json`](./PROGRESS.json)
 
 | Step | Title | Status | Notes |
 |---:|---|---|---|
@@ -8,7 +8,7 @@
 | 1 | Monorepo Scaffold & Env Templates | `complete` | 3 parallel fast-workers (isolated worktrees) + sequential merges + full gate green: scanner-rs (fmt/clippy/test), scorer-py (pytest 1 passed), apps/web (bun install/typecheck/build/lint exit 0, ESLint flat config in TypeScript). Root `.gitignore`, `.env.example`, README layout, `benchmarks`/`scripts`/`infra/aws-optional` placeholders. |
 | 2 | Rust HCL/Docker/IAM Parser & Blast-Radius Engine | `complete` | 9 plan tasks, sequential worktree merges. Hand-rolled HCL subset parser (proptest no-panic), Dockerfile + IAM serde parsers, 18-rule DG catalog, hand-rolled graph with multi-predecessor BFS `shortest_blast_paths`, `driftguard scan <PATH> [--json]` CLI. FINAL GATE: fmt OK, clippy `--all-targets -D warnings` exit 0, 85 tests (82 unit + 3 integration E2E) pass. Coder model rotated mid-step (3 degenerate reports) — all merges orchestrator-verified. |
 | 3 | SARIF 2.1.0 Exporter & Axum API | `complete` | 5/5 plan tasks: SARIF converter + `/health` + `POST /v1/scan` + `/v1/graph` + `/v1/sarif` + CORS + `serve` (8190) + `driftguard sarif` CLI. FINAL GATE: fmt/clippy `--all-targets -D warnings` clean, 113 tests, live server smoke verified. |
-| 4 | TerraGoat Benchmark Harness | `pending` | |
+| 4 | TerraGoat Benchmark Harness | `complete` | Bundled equivalent fixtures (16 files, all 18 rules, 4 true-negatives); stdlib harness with Windows memory fallback. Measured: median scan ~13–14 ms, RSS ~5.0 MB, recall 1.0000 (19 TP, 0 FP/FN), deterministic. Trivy/Checkov figures labeled reference-not-measured. |
 | 5 | Python FastAPI EPSS/OSV Scorer & Pytest | `pending` | |
 | 6 | Next.js Attack-Path UI & Cold-Start Banner | `pending` | |
 | 7 | Full Self-Test Suite & Playwright E2E | `pending` | |
