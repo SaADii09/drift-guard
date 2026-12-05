@@ -59,13 +59,11 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
-    # NOTE (honest prerequisite, outside this file's scope): the scanner binds a
-    # loopback listener today — services/scanner-rs/src/main.rs:112 builds it
-    # with `SocketAddr::from(([127, 0, 0, 1], port))`. Render (and every PaaS or
-    # container) can only reach a service bound to 0.0.0.0, so this service's
-    # health check passes once that one line binds the all-interfaces address (or
-    # a `--host` flag / `DRIFTGUARD_HOST` override is added next to DRIFTGUARD_PORT).
-    # The port half is already handled above via `serve --port $PORT`.
+    # Bind host: since the Step 9 bind-host fix (commit 8299902), `serve` binds
+    # 0.0.0.0 by default (override with --host / DRIFTGUARD_HOST; pass 127.0.0.1
+    # to stay local-only), so Render's health checker and public proxy reach the
+    # API with no extra wiring. The port half is handled above via
+    # `serve --port $PORT`.
     # Build-time note: cargo compiles the whole axum/tokio tree on a 0.1 vCPU /
     # 512 MB free instance, so the first build is slow. It is memory-tight too —
     # if it is OOM-killed, the fallback is a manual deploy with a larger instance
