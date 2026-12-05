@@ -10,7 +10,9 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use axum::Router;
 use driftguard_scanner::api;
+use driftguard_scanner::model::GraphData;
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 use std::task::{Context, Poll};
 use tempfile::{tempdir, TempDir};
 use tower::Service;
@@ -282,4 +284,309 @@ async fn scan_deterministic() {
         body_bytes(second).await,
         "two identical scans must return byte-equal response bodies"
     );
+}
+
+/// Write the graph fixture into `dir`: an instance referencing a security
+/// group that exposes SSH to the world. The reference produces one `Ref`
+/// edge between the two nodes, and the DG003 exposure finding on
+/// `aws_security_group.web` makes it a blast-radius origin with a
+/// non-empty `shortest_blast_paths` list.
+fn write_instance_sg(dir: &TempDir) {
+    std::fs::write(
+        dir.path().join("main.tf"),
+        r#"resource "aws_instance" "app" {
+  ami                = "ami-1"
+  security_group_ids = ["aws_security_group.web.id"]
+}
+
+resource "aws_security_group" "web" {
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+"#,
+    )
+    .expect("fixture must write");
+}
+
+/// Write the clean fixture into `dir`: a private bucket with a
+/// server-side encryption configuration and no public flags — a scan
+/// over it must yield zero findings.
+fn write_clean_bucket(dir: &TempDir) {
+    std::fs::write(
+        dir.path().join("main.tf"),
+        r#"resource "aws_s3_bucket" "b" {
+  acl = "private"
+
+  server_side_encryption_configuration {
+    rule {
+      apply_server_side_encryption_by_default {
+        sse_algorithm = "AES256"
+      }
+    }
+  }
+}
+"#,
+    )
+    .expect("fixture must write");
+}
+
+/// Percent-encode a filesystem path for use as a single URI query value.
+///
+/// The `http` crate rejects raw `\` and other reserved bytes in a request
+/// target, and axum's `Query` extractor percent-decodes values back, so
+/// every byte outside the RFC 3986 unreserved set is `%XX`-encoded here.
+fn encode_query_path(path: &std::path::Path) -> String {
+    let mut encoded = String::new();
+    for byte in path.to_string_lossy().as_bytes() {
+        match byte {
+            b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(char::from(*byte));
+            }
+            other => {
+                write!(encoded, "%{other:02X}").expect("write to String cannot fail");
+            }
+        }
+    }
+    encoded
+}
+
+/// Assert `response` carries the three permissive CORS headers, with the
+/// wildcard origin value.
+fn assert_cors_headers(response: &Response) {
+    let headers = response.headers();
+    let origin = headers
+        .get("access-control-allow-origin")
+        .expect("every response must carry access-control-allow-origin");
+    assert_eq!(origin, "*", "origin must be the permissive wildcard");
+    assert!(
+        headers.contains_key("access-control-allow-methods"),
+        "every response must carry access-control-allow-methods"
+    );
+    assert!(
+        headers.contains_key("access-control-allow-headers"),
+        "every response must carry access-control-allow-headers"
+    );
+}
+
+#[tokio::test]
+async fn graph_endpoint_returns_graphdata() {
+    let dir = tempdir().expect("temp dir must be created");
+    write_instance_sg(&dir);
+
+    let response = request(
+        Method::GET,
+        &format!("/v1/graph?path={}", encode_query_path(dir.path())),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = body_json(response).await;
+    let graph: GraphData =
+        serde_json::from_value(body).expect("response body must deserialize as GraphData");
+
+    assert!(
+        graph.nodes.len() >= 2,
+        "two resources must yield two nodes, got {:?}",
+        graph.nodes
+    );
+    assert!(graph.nodes.iter().any(|node| node.id == "aws_instance.app"));
+    assert!(graph
+        .nodes
+        .iter()
+        .any(|node| node.id == "aws_security_group.web"));
+    assert!(
+        !graph.edges.is_empty(),
+        "the security group reference must produce an edge, got {:?}",
+        graph.edges
+    );
+
+    // The DG003 exposure finding on `aws_security_group.web` is a blast
+    // origin: its paths are non-empty and sorted by
+    // `(origin, target, length, hops)`.
+    assert!(
+        !graph.shortest_blast_paths.is_empty(),
+        "the DG003 origin must produce blast paths, got {:?}",
+        graph.shortest_blast_paths
+    );
+    let keys: Vec<(String, String, usize, Vec<String>)> = graph
+        .shortest_blast_paths
+        .iter()
+        .map(|path| {
+            (
+                path.origin.clone(),
+                path.target.clone(),
+                path.length,
+                path.hops.clone(),
+            )
+        })
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    assert_eq!(
+        keys, sorted,
+        "blast paths must be sorted by (origin, target, length, hops)"
+    );
+}
+
+#[tokio::test]
+async fn graph_missing_path_returns_400() {
+    let response = request(Method::GET, "/v1/graph", None).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = body_json(response).await;
+    assert_eq!(body["error"], "bad_request");
+    assert!(
+        body["detail"]
+            .as_str()
+            .is_some_and(|detail| !detail.is_empty()),
+        "error detail must be a non-empty string"
+    );
+}
+
+#[tokio::test]
+async fn graph_nonexistent_path_returns_404() {
+    let dir = tempdir().expect("temp dir must be created");
+    let missing = dir.path().join("does-not-exist");
+
+    let response = request(
+        Method::GET,
+        &format!("/v1/graph?path={}", encode_query_path(&missing)),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    let body = body_json(response).await;
+    assert_eq!(body["error"], "not_found");
+}
+
+#[tokio::test]
+async fn sarif_endpoint_returns_valid_sarif() {
+    let dir = tempdir().expect("temp dir must be created");
+    write_public_bucket(&dir);
+
+    let response = request(
+        Method::GET,
+        &format!("/v1/sarif?path={}", encode_query_path(dir.path())),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = body_json(response).await;
+    assert_eq!(
+        body["$schema"],
+        json!("https://json.schemastore.org/sarif-2.1.0.json")
+    );
+    assert_eq!(body["version"], json!("2.1.0"));
+    assert_eq!(
+        body["runs"][0]["tool"]["driver"]["name"],
+        json!("DriftGuard")
+    );
+
+    // The bare public bucket yields the documented DG001 + DG017 pair (see
+    // `scan_single_path_returns_findings`), so the SARIF report must carry
+    // at least one result, every result must identify its rule and level,
+    // and the order must preserve the findings' deterministic sort.
+    let results = body["runs"][0]["results"]
+        .as_array()
+        .expect("results array");
+    assert!(
+        !results.is_empty(),
+        "expected at least one SARIF result, got {results:?}"
+    );
+    for result in results {
+        let rule_id = result["ruleId"].as_str().expect("ruleId must be a string");
+        assert!(
+            rule_id == "DG001" || rule_id == "DG017",
+            "unexpected ruleId {rule_id}"
+        );
+        assert!(
+            result["level"].as_str().is_some(),
+            "every result must carry a level"
+        );
+    }
+    let ids: Vec<&str> = results
+        .iter()
+        .map(|result| result["ruleId"].as_str().expect("ruleId"))
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["DG001", "DG017"],
+        "SARIF results preserve the findings' sort order"
+    );
+}
+
+#[tokio::test]
+async fn sarif_clean_scan_returns_pass_result() {
+    let dir = tempdir().expect("temp dir must be created");
+    write_clean_bucket(&dir);
+
+    let response = request(
+        Method::GET,
+        &format!("/v1/sarif?path={}", encode_query_path(dir.path())),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = body_json(response).await;
+    let results = body["runs"][0]["results"]
+        .as_array()
+        .expect("results array");
+    assert_eq!(
+        results.len(),
+        1,
+        "a clean scan must emit exactly one synthetic pass result"
+    );
+    assert_eq!(results[0]["kind"], json!("pass"));
+}
+
+#[tokio::test]
+async fn sarif_missing_path_returns_400() {
+    let response = request(Method::GET, "/v1/sarif", None).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = body_json(response).await;
+    assert_eq!(body["error"], "bad_request");
+    assert!(
+        body["detail"]
+            .as_str()
+            .is_some_and(|detail| !detail.is_empty()),
+        "error detail must be a non-empty string"
+    );
+}
+
+#[tokio::test]
+async fn cors_headers_on_all_responses() {
+    let dir = tempdir().expect("temp dir must be created");
+    let missing = dir.path().join("does-not-exist");
+
+    // One response per outcome class: 200 (health), 400 (missing `path`
+    // query parameter), 404 (nonexistent scan target).
+    let cases = [
+        ("/health".to_string(), StatusCode::OK),
+        ("/v1/graph".to_string(), StatusCode::BAD_REQUEST),
+        (
+            format!("/v1/graph?path={}", encode_query_path(&missing)),
+            StatusCode::NOT_FOUND,
+        ),
+    ];
+    for (uri, expected) in cases {
+        let response = request(Method::GET, &uri, None).await;
+        assert_eq!(response.status(), expected, "unexpected status for {uri}");
+        assert_cors_headers(&response);
+    }
+}
+
+#[tokio::test]
+async fn options_preflight_returns_204() {
+    let response = request(Method::OPTIONS, "/v1/scan", None).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_cors_headers(&response);
 }
