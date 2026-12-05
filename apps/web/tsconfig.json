@@ -37,6 +37,8 @@
     "app/**/*.ts",
     "app/**/*.tsx",
     "lib/**/*.ts",
+    "e2e/**/*.ts",
+    "playwright.config.ts",
     "next-env.d.ts",
     ".next/types/**/*.ts"
   ],

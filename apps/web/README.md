@@ -13,7 +13,8 @@ bun run build        # production build (works with the scanner DOWN)
 bun run start        # serve the production build on :3190
 bun run typecheck    # tsc --noEmit
 bun run lint         # eslint . --max-warnings 0
-bun run test         # bun test (pure-function unit suites)
+bun run test         # bun test lib (pure-function unit suites)
+bun run test:e2e     # playwright test (serial headless Chromium E2E)
 ```
 
 ## Surfaces
@@ -57,7 +58,39 @@ call gets a 10s `AbortController` deadline plus one retry with ~500ms backoff
 
 ## Tests
 
-`bun test` covers every pure function (no network, no DOM): graph layout
-determinism and isolated-node placement, findings filter/sort combinations,
-backoff sequence and cap, byte/ms/percent formatters, and the scanner proxy
-(timeout abort, retry, 503 shape).
+`bun run test` (`bun test lib`) covers every pure function (no network, no
+DOM): graph layout determinism and isolated-node placement, findings
+filter/sort combinations, backoff sequence and cap, byte/ms/percent
+formatters, and the scanner proxy (timeout abort, retry, 503 shape). The unit
+runner is scoped to `lib` because Bun also collects `*.spec.ts` files, which
+belong to the Playwright suite.
+
+## End-to-end tests (Playwright)
+
+`bun run test:e2e` runs the serial headless-Chromium suite in `e2e/`
+(`@playwright/test` pinned to exactly `1.65.2`; Chromium resolves from the
+shared `%LOCALAPPDATA%\ms-playwright` cache — no `playwright install` needed).
+`playwright.config.ts` starts both local servers itself — the Rust scanner on
+port 8190 (180s boot timeout for a cold debug `cargo run` build) and this dev
+server on 3190 (120s) — reusing already-running ones locally and always
+starting a fresh pair in CI. `fullyParallel: false` + `workers: 1` keep the
+suite serial per the repo's AGENTS.md; never run it concurrently with another
+repo's Playwright run.
+
+Specs: `dashboard`, `attack-graph`, `findings`, `benchmark-card`,
+`cold-start-banner` (healthy state only — the shared webServer is serial, so
+the down state is not tested), and `error-states` (nonexistent scan root →
+the scanner's `404 not_found` JSON relayed through `/api/scan` plus the inline
+error state). Assertions use the measured fixture ground truth: 19 findings
+(4 Critical / 8 High / 7 Medium) and a 12-node graph over
+`benchmarks/fixtures/terragoat-equiv`. Every spec saves its screenshot to the
+repo-root `docs/screenshots/` — see `e2e/SCREENSHOTS.md` for the manifest.
+
+`bunx playwright test --list` lists the suite without launching a browser.
+
+## Full repository gate
+
+From the repository root, `bun run scripts/verify.ts` runs every non-E2E
+gate (install, typecheck, lint, unit tests, build, `cargo fmt --check`,
+`cargo clippy -D warnings`, `cargo test`, `pytest`, TerraGoat benchmark). The
+E2E suite owns a separate exclusive slot and is run on its own.

@@ -3,3 +3,12 @@ node_modules
 out
 *.tsbuildinfo
 next-env.d.ts
+
+# Playwright E2E artefacts. The `e2e/` spec sources are INTENTIONALLY tracked
+# (never ignore them); Playwright's per-run output directory and screenshot
+# diffs are not. Test screenshots are written by the specs into the repo-root
+# `docs/screenshots/` so the captured images do land in git.
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
