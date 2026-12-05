@@ -6,11 +6,14 @@
 //! JSON. The `graph` and `sarif` subcommands land in Step 3.
 
 use std::path::{Path, PathBuf};
+use std::process;
 
 use clap::{Parser, Subcommand};
 
+use driftguard_scanner::api;
 use driftguard_scanner::model::{ScanResult, Severity};
 use driftguard_scanner::pipeline;
+use driftguard_scanner::sarif::to_sarif;
 
 /// DriftGuard CLI — blast-radius analysis for IaC, Docker, and IAM changes.
 #[derive(Debug, Parser)]
@@ -35,7 +38,17 @@ enum Command {
     /// Build the resource adjacency graph (Step 3).
     Graph,
     /// Export findings as SARIF 2.1.0 (Step 3).
-    Sarif,
+    Sarif {
+        /// File or directory to scan and export as SARIF.
+        #[arg(value_name = "PATH")]
+        path: PathBuf,
+    },
+    /// Serve the Axum HTTP API on 127.0.0.1 (default port 8190).
+    Serve {
+        /// TCP port to bind. Overrides the DRIFTGUARD_PORT environment variable.
+        #[arg(long)]
+        port: Option<u16>,
+    },
 }
 
 fn main() {
@@ -51,16 +64,63 @@ fn main() {
             }
             Err(err) => {
                 eprintln!("driftguard: scan failed: {err}");
-                std::process::exit(1);
+                process::exit(1);
             }
         },
         Some(Command::Graph) => println!("graph is not implemented until Step 3"),
-        Some(Command::Sarif) => println!("sarif is not implemented until Step 3"),
+        Some(Command::Sarif { path }) => match pipeline::scan_path(&path) {
+            Ok(result) => {
+                let sarif = to_sarif(&result, "DriftGuard");
+                match serde_json::to_string_pretty(&sarif) {
+                    Ok(json) => println!("{json}"),
+                    Err(err) => {
+                        eprintln!("driftguard: failed to serialize sarif: {err}");
+                        process::exit(1);
+                    }
+                }
+            }
+            Err(err) => {
+                eprintln!("driftguard: scan failed: {err}");
+                process::exit(1);
+            }
+        },
+        Some(Command::Serve { port }) => {
+            let port = port
+                .or_else(|| {
+                    std::env::var("DRIFTGUARD_PORT")
+                        .ok()
+                        .and_then(|value| value.parse::<u16>().ok())
+                })
+                .unwrap_or(8190);
+            let rt = tokio::runtime::Runtime::new().expect("driftguard: tokio runtime");
+            if let Err(err) = rt.block_on(serve(port)) {
+                eprintln!("driftguard: serve failed: {err}");
+                process::exit(1);
+            }
+        }
         None => {
             println!("driftguard {}", driftguard_scanner::crate_version());
             println!("scaffold ready");
         }
     }
+}
+
+/// Serve the Axum HTTP API on `127.0.0.1:<port>` until a shutdown signal
+/// (Ctrl-C) is received.
+async fn serve(port: u16) -> Result<(), std::io::Error> {
+    let app = api::app();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+}
+
+/// Wait for a Ctrl-C shutdown signal.
+async fn shutdown_signal() {
+    tokio::signal::ctrl_c()
+        .await
+        .expect("driftguard: failed to install Ctrl-C handler");
 }
 
 /// Print the scan result as pretty-printed JSON on stdout (nothing else is
@@ -70,7 +130,7 @@ fn print_json(result: &ScanResult) {
         Ok(json) => println!("{json}"),
         Err(err) => {
             eprintln!("driftguard: failed to serialize scan result: {err}");
-            std::process::exit(1);
+            process::exit(1);
         }
     }
 }
@@ -150,5 +210,75 @@ fn severity_label(severity: &Severity) -> &'static str {
         Severity::High => "HIGH",
         Severity::Medium => "MEDIUM",
         Severity::Low => "LOW",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serve_subcommand_exists() {
+        let cli = Cli::try_parse_from(["driftguard", "serve"]).expect("serve must parse");
+        assert!(matches!(cli.command, Some(Command::Serve { port: None })));
+    }
+
+    #[test]
+    fn serve_port_flag_parsed() {
+        let cli = Cli::try_parse_from(["driftguard", "serve", "--port", "9999"])
+            .expect("serve --port must parse");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Serve { port: Some(9999) })
+        ));
+    }
+
+    #[test]
+    fn sarif_subcommand_exists() {
+        let cli = Cli::try_parse_from(["driftguard", "sarif", "tests/fixtures/mixed"])
+            .expect("sarif must parse");
+        assert!(matches!(cli.command, Some(Command::Sarif { .. })));
+    }
+
+    #[test]
+    fn sarif_subcommand_prints_sarif_json() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        // `cargo test --bin` builds the test harness, not the installable
+        // `driftguard` binary, so build it first so the subprocess test has a
+        // real executable to run.
+        let build = std::process::Command::new("cargo")
+            .args([
+                "build",
+                "--bin",
+                "driftguard",
+                "--manifest-path",
+                &format!("{manifest_dir}/Cargo.toml"),
+            ])
+            .status()
+            .expect("cargo must be available to build the driftguard binary");
+        assert!(build.success(), "cargo build --bin driftguard must succeed");
+
+        let binary = format!("{manifest_dir}/target/debug/driftguard.exe");
+        let fixture = format!("{manifest_dir}/tests/fixtures/mixed");
+        let output = std::process::Command::new(&binary)
+            .args(["sarif", &fixture])
+            .current_dir(manifest_dir)
+            .output()
+            .expect("failed to run driftguard binary");
+        assert!(
+            output.status.success(),
+            "sarif subcommand must exit 0; stderr: {:?}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let value: serde_json::Value =
+            serde_json::from_str(&stdout).expect("sarif output must be valid JSON");
+        assert_eq!(
+            value["$schema"],
+            "https://json.schemastore.org/sarif-2.1.0.json"
+        );
+        assert_eq!(value["version"], "2.1.0");
+        let runs = value["runs"].as_array().expect("runs must be an array");
+        assert!(!runs.is_empty(), "runs must be non-empty");
     }
 }
