@@ -1,0 +1,406 @@
+# DriftGuard — GitHub Actions CI (STEPS.md Step 8 / SPEC.md §2).
+#
+# Gates implemented here (every one of them is an acceptance rule from
+# SPEC.md §2):
+#   rust            cargo fmt --check, cargo clippy -D warnings, cargo test
+#   python          pip install -e services/scorer-py[dev], python -m pytest,
+#                   plus the TerraGoat benchmark recall gate (must exit 0)
+#   web             bun typecheck / lint / test / build for apps/web
+#   e2e             headless Playwright, serial (--workers=1), screenshots
+#                   uploaded as artifacts
+#   sarif-self-scan  driftguard sarif over the repo's own IaC fixtures, SARIF
+#                   validated as 2.1.0 JSON, uploaded as an artifact and
+#                   (best effort) to GitHub Code Scanning
+#
+# Job layout: FIVE INDEPENDENT PARALLEL JOBS (rust, python, web, e2e,
+# sarif-self-scan) instead of one sequential chain. Justification:
+#   * Each job owns its own toolchain (Rust / Python / Bun), so a failure is
+#     attributable to exactly one component — a red `web` job never hides
+#     behind a green `rust` job, and the log you read is always the log that
+#     failed.
+#   * The expensive job (`e2e`: compile the scanner, boot two servers,
+#     download Chromium) runs concurrently with the cheap gates instead of
+#     queueing behind them, so the critical path stays one job deep.
+#   * No artifact hand-off is required between jobs: every job that needs the
+#     Rust binary builds it itself. The only cross-job state is a best-effort
+#     actions/cache entry for `services/scanner-rs/target`, so a cold cache
+#     costs build time and never correctness.
+#
+# Parallelism is safe HERE but not on the local machine: the "never run
+# Playwright concurrently with another repo" rule in AGENTS.md exists because
+# the local Windows box shares one Playwright browser cache
+# (%LOCALAPPDATA%\ms-playwright). CI runs on an ephemeral ubuntu-latest runner
+# with its own per-run browser cache, so jobs may run side by side. E2E itself
+# is still serial inside the job (`--workers=1`) because those specs share one
+# scanner API on port 8190 and one web server on port 3190.
+#
+# No cron / timezone-sensitive schedules are used; triggers are push +
+# pull_request on `main` plus manual `workflow_dispatch` only.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+# Least privilege by default. Only the job that publishes to GitHub Code
+# Scanning widens this to `security-events: write` (see sarif-self-scan).
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+defaults:
+  run:
+    # Explicit bash so the `|`-block scripts, `seq` loops and heredocs below
+    # behave identically on every runner (GitHub's default `sh -e` would not).
+    shell: bash
+
+jobs:
+  # --------------------------------------------------------------------- #
+  # 1. Rust — formatting, lints, and the ~113-test unit/integration suite.
+  # --------------------------------------------------------------------- #
+  rust:
+    name: rust — fmt / clippy / test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # Whole target dir (debug + release subdirs both live under it), keyed
+      # on Cargo.lock so a dependency change invalidates the entry. This is
+      # the only cross-job cache in the workflow; it is a warm-start
+      # optimisation, never a correctness dependency.
+      - name: Cache cargo target dir
+        uses: actions/cache@v4
+        with:
+          path: services/scanner-rs/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('services/scanner-rs/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: cargo fmt --check
+        run: cargo fmt --check --manifest-path services/scanner-rs/Cargo.toml
+
+      - name: cargo clippy (all targets, -D warnings)
+        run: cargo clippy --manifest-path services/scanner-rs/Cargo.toml --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --manifest-path services/scanner-rs/Cargo.toml
+
+  # --------------------------------------------------------------------- #
+  # 2. Python — pytest for the scorer service + the Step 4 benchmark.
+  #    The benchmark is the recall gate: it exits non-zero on any mismatch
+  #    against benchmarks/baseline_expected.json, so CI fails the job rather
+  #    than reporting a green benchmark that lost findings.
+  # --------------------------------------------------------------------- #
+  python:
+    name: python — pytest + benchmark recall gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # pyproject.toml declares requires-python >= 3.11; 3.13 is the
+          # newest interpreter the suite is exercised on.
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: services/scorer-py/pyproject.toml
+
+      # Quoted so bash leaves `[dev]` (the extras group name in pyproject)
+      # alone instead of treating it as a glob character class.
+      - name: Install scorer with dev extras
+        run: pip install -e "services/scorer-py[dev]"
+
+      # `python -m pytest` runs from the package root, where pyproject.toml's
+      # [tool.pytest.ini_options] sets testpaths=tests and asyncio_mode=auto.
+      - name: pytest (services/scorer-py)
+        working-directory: services/scorer-py
+        run: python -m pytest
+
+      # The benchmark runs the release binary, so this job also builds Rust.
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo target dir (shared with the other Rust jobs)
+        uses: actions/cache@v4
+        with:
+          path: services/scanner-rs/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('services/scanner-rs/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Build release scanner
+        run: cargo build --release --manifest-path services/scanner-rs/Cargo.toml
+
+      # --skip-build: the release binary was built by the step above, so the
+      # harness measures scans only and never spends CI time recompiling.
+      - name: TerraGoat benchmark (recall gate)
+        run: python benchmarks/bench_terragoat.py --skip-build
+
+      - name: Upload benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks-results
+          path: |
+            benchmarks/results.json
+            benchmarks/REPORT.md
+          if-no-files-found: warn
+
+  # --------------------------------------------------------------------- #
+  # 3. Web — the Next.js gate (typecheck, lint, unit tests, production build).
+  #    The build runs with NO scanner API up: every /app/api/** route and the
+  #    dashboard page are `force-dynamic`, all scanner calls happen in client
+  #    components through those routes, so nothing is fetched at build time.
+  # --------------------------------------------------------------------- #
+  web:
+    name: web — typecheck / lint / test / build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # apps/web/package.json carries no `packageManager` field, so the
+          # Bun minor is pinned here. `1.4.x` matches the `bun-types` devDep
+          # (^1.4.5) and resolves to the newest 1.4 release.
+          bun-version: "1.4.x"
+
+      - name: bun install --frozen-lockfile
+        working-directory: apps/web
+        run: bun install --frozen-lockfile
+
+      - name: bun run typecheck
+        working-directory: apps/web
+        run: bun run typecheck
+
+      - name: bun run lint
+        working-directory: apps/web
+        run: bun run lint
+
+      - name: bun test
+        working-directory: apps/web
+        run: bun test
+
+      # Works with no scanner API running (force-dynamic pages + client-side
+      # fetches through the /api/** proxies). `bun run build` is the SPEC §2
+      # "npm run build" gate; no Node/npm is used anywhere in this repo.
+      - name: bun run build
+        working-directory: apps/web
+        run: bun run build
+
+  # --------------------------------------------------------------------- #
+  # 4. Playwright E2E — self-contained job.
+  #    This job deliberately does NOT consume the web job's build output and
+  #    does NOT rely on playwright.config.ts's `webServer` array (that config
+  #    is being authored alongside Step 7 and is not guaranteed to exist yet):
+  #    CI starts BOTH servers itself, waits for both ports, and only then runs
+  #    the specs, so a missing/renamed webServer entry cannot turn a green
+  #    build red. Playwright still finds and uses the config when present for
+  #    testDir/use options.
+  # --------------------------------------------------------------------- #
+  e2e:
+    name: e2e — Playwright (serial)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # Restore-only: e2e consumes the cache that rust/python publish, it
+      # never writes it (that keeps two parallel jobs from fighting over one
+      # cache key).
+      - name: Restore cargo target dir (shared with rust/python)
+        uses: actions/cache/restore@v4
+        with:
+          path: services/scanner-rs/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('services/scanner-rs/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      # Started first so the (possibly cold) `cargo run` compile overlaps with
+      # the Bun install and the Chromium download below.
+      - name: Start scanner API on :8190 (background)
+        run: |
+          nohup cargo run --manifest-path services/scanner-rs/Cargo.toml --bin driftguard -- serve --port 8190 \
+            > /tmp/driftguard-scanner.log 2>&1 &
+          echo "scanner API starting in the background (pid $!)"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.x"
+
+      - name: bun install (apps/web)
+        working-directory: apps/web
+        run: bun install --frozen-lockfile
+
+      # CI has no shared Playwright cache, so Chromium really is downloaded
+      # here — that is expected and correct for an ephemeral runner.
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: bunx playwright install --with-shell chromium
+
+      - name: Wait for the scanner API on :8190
+        run: |
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 15 http://127.0.0.1:8190/health > /tmp/driftguard-health.json 2>/dev/null; then
+              echo "scanner /health after ~$((attempt * 3))s: $(cat /tmp/driftguard-health.json)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::scanner API never became healthy on :8190"
+          tail -n 80 /tmp/driftguard-scanner.log || true
+          exit 1
+
+      # `bun run dev` is enough: the script itself is `next dev -p 3190`, so
+      # the port is already pinned (passing -p again would duplicate the flag).
+      - name: Start web dev server on :3190 (background)
+        working-directory: apps/web
+        run: |
+          nohup bun run dev > /tmp/driftguard-web.log 2>&1 &
+          echo "web dev server starting in the background (pid $!)"
+
+      - name: Wait for the web dev server on :3190
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 30 http://127.0.0.1:3190/ > /tmp/driftguard-web-body.html 2>/dev/null; then
+              echo "web dev server answered on :3190 after ~$((attempt * 3))s"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::web dev server never answered on :3190"
+          tail -n 80 /tmp/driftguard-web.log || true
+          exit 1
+
+      # --workers=1: the specs share one scanner API and one web server, and
+      # the shared local Playwright cache rule does not apply on CI, but
+      # serial execution keeps ordering deterministic and port contention at
+      # zero.
+      - name: Playwright test (workers=1)
+        working-directory: apps/web
+        env:
+          # GitHub Actions exports CI=true, which makes Playwright default
+          # `reuseExistingServer` to false. Clearing it for this step keeps
+          # Playwright from erroring over ports 8190/3190 that THIS job owns
+          # (and from fighting an optional webServer entry in
+          # playwright.config.ts).
+          CI: ""
+        run: bunx playwright test --workers=1
+
+      # Screenshots are uploaded on failure too (`always()`), because a failed
+      # screenshot spec is exactly where the image matters.
+      - name: Upload Playwright screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-screenshots
+          path: |
+            docs/screenshots/*.png
+            apps/web/docs/screenshots/*.png
+            apps/web/test-results/**/*.png
+          if-no-files-found: warn
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            apps/web/playwright-report/
+          if-no-files-found: warn
+
+  # --------------------------------------------------------------------- #
+  # 5. SARIF self-scan — point the scanner at the repo's own deliberately
+  #    vulnerable IaC fixtures and prove the SARIF 2.1.0 output is valid.
+  #    CLI note (verified against services/scanner-rs/src/main.rs): `scan`
+  #    only takes `--json`; SARIF export is the separate `sarif <PATH>`
+  #    subcommand, which is what this job drives.
+  # --------------------------------------------------------------------- #
+  sarif-self-scan:
+    name: sarif-self-scan — driftguard sarif
+    runs-on: ubuntu-latest
+    # Widest permission scope in the workflow, used only by the Code Scanning
+    # upload step. The upload is continue-on-error (see that step), so even
+    # without Code Scanning access the job still passes on its own merits.
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore cargo target dir (shared with rust/python)
+        uses: actions/cache/restore@v4
+        with:
+          path: services/scanner-rs/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('services/scanner-rs/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Build release scanner
+        run: cargo build --release --manifest-path services/scanner-rs/Cargo.toml
+
+      # Non-zero exit here fails the job: `driftguard sarif` exits 1 when the
+      # scan itself fails, and the default `bash -eo pipefail` shell propagates
+      # it. Output is redirected to a file because SARIF itself goes to the
+      # artifact/Code Scanning upload, not to the log.
+      - name: Run the self-scan and validate SARIF 2.1.0
+        run: |
+          services/scanner-rs/target/release/driftguard sarif benchmarks/fixtures/terragoat-equiv \
+            > driftguard-self-scan.sarif
+          python - <<'PY'
+          import json
+
+          with open("driftguard-self-scan.sarif", encoding="utf-8") as handle:
+              doc = json.load(handle)
+
+          schema = doc.get("$schema", "")
+          assert schema.endswith("sarif-2.1.0.json"), f"unexpected $schema: {schema}"
+          assert doc.get("version") == "2.1.0", f"unexpected version: {doc.get('version')}"
+
+          run = doc["runs"][0]
+          results = run["results"]
+          rules = run["tool"]["driver"]["rules"]
+          print(
+              f"SARIF 2.1.0 OK — {len(results)} result(s), "
+              f"{len(rules)} rule descriptor(s), driver={run['tool']['driver']['name']}"
+          )
+          for result in results:
+              assert result.get("ruleId"), f"result without ruleId: {result}"
+          PY
+
+      - name: Upload SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: driftguard-self-scan-sarif
+          path: driftguard-self-scan.sarif
+          if-no-files-found: warn
+
+      # Code Scanning ingest is a convenience, not the gate: the job has
+      # already failed the build itself if the scan exited non-zero or the
+      # SARIF was invalid. continue-on-error keeps a missing/limited Code
+      # Scanning permission (e.g. a fork, or a repo with Code Scanning
+      # disabled) from turning an otherwise green run red. Drop this step
+      # entirely if you prefer no Code Scanning integration.
+      - name: Upload SARIF to GitHub Code Scanning
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: driftguard-self-scan.sarif
+          category: driftguard-self-scan
