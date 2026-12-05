@@ -5,6 +5,10 @@
 //! - `GET  /health`  → liveness payload with the crate version.
 //! - `POST /v1/scan` → scan one path (`{"path": "..."}`) or several paths
 //!   (`{"paths": ["...", "..."]}`) and return the merged [`ScanResult`].
+//! - `GET  /v1/graph` → scan the required `path` query parameter and return
+//!   its blast-radius [`GraphData`].
+//! - `GET  /v1/sarif` → scan the required `path` query parameter and return
+//!   a SARIF 2.1.0 report ([`to_sarif`]).
 //!
 //! Every response carries hand-rolled permissive CORS headers (no
 //! `tower-http` dependency), and `OPTIONS` requests are answered with
@@ -15,8 +19,9 @@
 //!
 //! Handler failures map to `{"error": "<code>", "detail": "..."}` bodies:
 //!
-//! - `400 bad_request` — malformed JSON body, or neither `path` nor a
-//!   non-empty `paths` array.
+//! - `400 bad_request` — malformed JSON body, neither `path` nor a
+//!   non-empty `paths` array, or a missing `path` query parameter on the
+//!   `GET /v1/graph` / `GET /v1/sarif` endpoints.
 //! - `404 not_found` — the scan target does not exist
 //!   ([`ScanError::Io`] with [`std::io::ErrorKind::NotFound`]).
 //! - `500 internal` — any other scanning failure.
@@ -25,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use axum::body::Bytes;
-use axum::extract::Request;
+use axum::extract::{Query, Request};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
 };
@@ -35,9 +40,11 @@ use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::model::{BlastPath, Edge, EdgeKind, Finding, GraphData, Node, ScanError, ScanResult};
 use crate::pipeline;
+use crate::sarif::to_sarif;
 
 /// Build the DriftGuard scanner API router.
 ///
@@ -45,6 +52,10 @@ use crate::pipeline;
 ///
 /// - `GET /health`
 /// - `POST /v1/scan`
+/// - `GET /v1/graph` — required `path` query parameter; returns the scan's
+///   [`GraphData`].
+/// - `GET /v1/sarif` — required `path` query parameter; returns a SARIF
+///   2.1.0 report via [`to_sarif`].
 ///
 /// The outer CORS layer covers every response (including fallbacks) and
 /// answers `OPTIONS` preflight with `204`.
@@ -52,6 +63,8 @@ pub fn app() -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/v1/scan", post(scan))
+        .route("/v1/graph", get(graph))
+        .route("/v1/sarif", get(sarif))
         .layer(middleware::from_fn(cors))
 }
 
@@ -107,6 +120,45 @@ async fn scan(body: Bytes) -> Result<Json<ScanResult>, ApiError> {
         .map_err(ApiError::from)?;
 
     Ok(Json(scanned))
+}
+
+/// Single required `path` query parameter for `GET /v1/graph` and
+/// `GET /v1/sarif`. `path` is `Option<String>` so a missing parameter is
+/// reported as a JSON `bad_request` error (with a non-empty `detail`)
+/// rather than an extractor rejection with a non-JSON body.
+#[derive(Debug, Deserialize)]
+struct PathQuery {
+    path: Option<String>,
+}
+
+/// `GET /v1/graph` — scan the required `path` query parameter and return
+/// its blast-radius [`GraphData`].
+async fn graph(Query(query): Query<PathQuery>) -> Result<Json<GraphData>, ApiError> {
+    let path = query
+        .path
+        .ok_or_else(|| ApiError::bad_request("missing required query parameter \"path\""))?;
+    let result = scan_one(path).await?;
+    Ok(Json(result.graph))
+}
+
+/// `GET /v1/sarif` — scan the required `path` query parameter and return a
+/// SARIF 2.1.0 report via [`to_sarif`].
+async fn sarif(Query(query): Query<PathQuery>) -> Result<Json<Value>, ApiError> {
+    let path = query
+        .path
+        .ok_or_else(|| ApiError::bad_request("missing required query parameter \"path\""))?;
+    let result = scan_one(path).await?;
+    Ok(Json(to_sarif(&result, "DriftGuard")))
+}
+
+/// Run [`pipeline::scan_path`] off the async reactor threads and map its
+/// errors to [`ApiError`] (`not_found` when the target does not exist,
+/// `internal` otherwise).
+async fn scan_one(path: String) -> Result<ScanResult, ApiError> {
+    tokio::task::spawn_blocking(move || pipeline::scan_path(Path::new(&path)))
+        .await
+        .map_err(|join_err| ApiError::internal(format!("scan task failed: {join_err}")))?
+        .map_err(ApiError::from)
 }
 
 /// Scan every requested path and merge the per-path results. A single path
