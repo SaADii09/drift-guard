@@ -26,6 +26,7 @@ pub mod iam;
 pub mod model;
 pub mod pipeline;
 pub mod rules;
+pub mod sarif;
 
 /// Returns the crate version, as declared by `CARGO_PKG_VERSION` at compile time.
 pub fn crate_version() -> &'static str {
