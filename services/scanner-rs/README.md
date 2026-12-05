@@ -77,10 +77,12 @@ let sarif = driftguard_scanner::sarif::to_sarif(&result, "DriftGuard");
 
 - Schema: `https://json.schemastore.org/sarif-2.1.0.json`, `version "2.1.0"`.
 - `runs[0].tool.driver.rules[]` — one descriptor per `RULE_IDS` entry (18), in catalog order.
+- `runs[0].columnKind: "utf16CodeUnits"` — run-level (SARIF 2.1.0 places
+  `columnKind` on the run, not on `artifactLocation`).
 - `runs[0].results[]` — one per finding, in the engine's deterministic sort order;
   `ruleId`/`ruleIndex`, `level` (Critical/High → `error`, Medium → `warning`,
   Low → `note`), `message.text`, `artifactLocation.uri` (forward slashes) +
-  `region.startLine` when known, `columnKind: "utf16CodeUnits"`.
+  `region.startLine` when known.
 - Clean scan → one synthetic `kind: "pass"` result (GitHub Code Scanning expects
   at least one result).
 

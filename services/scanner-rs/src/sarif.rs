@@ -151,10 +151,10 @@ fn finding_to_result(finding: &Finding) -> Value {
         .unwrap_or(0);
     let locations = match &finding.file {
         Some(file) => {
-            let artifact_location = json!({
-                "uri": normalize_uri(file),
-                "columnKind": "utf16CodeUnits",
-            });
+            // `columnKind` is a run-level property in SARIF 2.1.0 (GitHub's
+            // Code Scanning uploader rejects it on `artifactLocation`), so it
+            // is set once on `runs[0]` in `to_sarif`.
+            let artifact_location = json!({ "uri": normalize_uri(file) });
             let physical_location = match finding.line {
                 Some(line) => json!({
                     "artifactLocation": artifact_location,
@@ -218,7 +218,11 @@ pub fn to_sarif(result: &ScanResult, tool_name: &str) -> Value {
     json!({
         "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
-        "runs": [{ "tool": { "driver": driver }, "results": results }],
+        "runs": [{
+            "tool": { "driver": driver },
+            "columnKind": "utf16CodeUnits",
+            "results": results,
+        }],
     })
 }
 
@@ -337,11 +341,10 @@ mod tests {
         assert_eq!(sarif_result["message"]["text"], json!("DG003 triggered"));
         let physical = &sarif_result["locations"][0]["physicalLocation"];
         assert_eq!(physical["artifactLocation"]["uri"], json!("main.tf"));
-        assert_eq!(
-            physical["artifactLocation"]["columnKind"],
-            json!("utf16CodeUnits")
-        );
         assert_eq!(physical["region"]["startLine"], json!(42));
+        // `columnKind` is a run-level property in SARIF 2.1.0 (GitHub's
+        // uploader rejects it on `artifactLocation`).
+        assert_eq!(sarif["runs"][0]["columnKind"], json!("utf16CodeUnits"));
     }
 
     #[test]
