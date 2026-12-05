@@ -35,11 +35,10 @@ Runner pricing page — this is the cheap path, not a free one).
    root `Dockerfile` builds the *web app* for Hugging Face Spaces), so supply
    your own image build for the scanner; `docker_push_example` prints the
    authentication/push commands for the `ecr.tf` repository this stack creates.
-4. **One-line source prerequisite.** The scanner binds `127.0.0.1`
-   (`services/scanner-rs/src/main.rs:112`), and a container runtime can only
-   reach a listener bound to `0.0.0.0`. Change that one line (or add a `--host`
-   flag / `DRIFTGUARD_HOST` override next to `DRIFTGUARD_PORT`) before deploying
-   here — the same prerequisite applies to Render in `render.yaml`. App Runner's
+4. **Bind host.** Since commit 8299902 the scanner binds `0.0.0.0`
+   by default (`--host` / `DRIFTGUARD_HOST` override; `127.0.0.1` to stay
+   local-only), so a container runtime reaches it with no extra wiring — the
+   same default applies to Render in `render.yaml`. App Runner's
    health check on `/health` fails until the listener binds all interfaces.
 5. Optional enrichment for the environment variables: leave every
    `database_url` / `upstash_redis_rest_*` / `osv_api_url` / `epss_api_url`
