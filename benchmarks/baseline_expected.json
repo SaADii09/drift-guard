@@ -1,0 +1,53 @@
+{
+  "_comment": "Ground truth for the TerraGoat-equivalent fixture set (benchmarks/fixtures/terragoat-equiv). Derived by running the DriftGuard release binary over the fixture directory and hand-verifying each file's intentional vulnerabilities against src/rules.rs. Keys are file paths relative to the fixture directory; values list the expected (rule_id, count) pairs. Files absent from this map, or listed with an empty array, must produce zero findings (true negatives).",
+  "_rules_catalog": "DG001..DG018 (services/scanner-rs/src/rules.rs)",
+  "_derived_with": "cargo build --release --manifest-path services/scanner-rs/Cargo.toml; driftguard scan benchmarks/fixtures/terragoat-equiv --json",
+  "_total_expected_findings": 19,
+  "Dockerfile": [
+    { "rule_id": "DG006", "count": 1 },
+    { "rule_id": "DG007", "count": 1 },
+    { "rule_id": "DG013", "count": 1 },
+    { "rule_id": "DG014", "count": 1 },
+    { "rule_id": "DG015", "count": 1 }
+  ],
+  "ebs-instance-unencrypted.tf": [
+    { "rule_id": "DG008", "count": 1 }
+  ],
+  "ebs-unencrypted.tf": [
+    { "rule_id": "DG008", "count": 1 }
+  ],
+  "iam-action-star-policy.json": [
+    { "rule_id": "DG016", "count": 1 }
+  ],
+  "iam-scoped-allow.json": [],
+  "open-egress.tf": [
+    { "rule_id": "DG011", "count": 1 }
+  ],
+  "rds-private-encrypted.tf": [],
+  "rds-public-unencrypted.tf": [
+    { "rule_id": "DG002", "count": 1 },
+    { "rule_id": "DG009", "count": 1 },
+    { "rule_id": "DG018", "count": 1 }
+  ],
+  "s3-acl-public.tf": [
+    { "rule_id": "DG010", "count": 1 }
+  ],
+  "s3-private-encrypted.tf": [],
+  "s3-public.tf": [
+    { "rule_id": "DG001", "count": 1 },
+    { "rule_id": "DG017", "count": 1 }
+  ],
+  "secrets-in-userdata.tf": [
+    { "rule_id": "DG012", "count": 1 }
+  ],
+  "sg-rdp-world.tf": [
+    { "rule_id": "DG004", "count": 1 }
+  ],
+  "sg-restricted.tf": [],
+  "sg-ssh-world.tf": [
+    { "rule_id": "DG003", "count": 1 }
+  ],
+  "wildcard-iam-policy.json": [
+    { "rule_id": "DG005", "count": 1 }
+  ]
+}
