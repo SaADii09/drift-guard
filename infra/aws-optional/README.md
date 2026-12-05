@@ -37,9 +37,8 @@ Runner pricing page — this is the cheap path, not a free one).
    authentication/push commands for the `ecr.tf` repository this stack creates.
 4. **Bind host.** Since commit 8299902 the scanner binds `0.0.0.0`
    by default (`--host` / `DRIFTGUARD_HOST` override; `127.0.0.1` to stay
-   local-only), so a container runtime reaches it with no extra wiring — the
-   same default applies to Render in `render.yaml`. App Runner's
-   health check on `/health` fails until the listener binds all interfaces.
+   local-only), so App Runner's health check on `/health` (and Render's) can
+   reach it with no extra wiring.
 5. Optional enrichment for the environment variables: leave every
    `database_url` / `upstash_redis_rest_*` / `osv_api_url` / `epss_api_url`
    variable **blank** and nothing is injected — the scanner boots with no env
