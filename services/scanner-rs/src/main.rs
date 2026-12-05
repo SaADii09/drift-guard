@@ -296,7 +296,10 @@ mod tests {
             .expect("cargo must be available to build the driftguard binary");
         assert!(build.success(), "cargo build --bin driftguard must succeed");
 
-        let binary = format!("{manifest_dir}/target/debug/driftguard.exe");
+        let binary = format!(
+            "{manifest_dir}/target/debug/driftguard{}",
+            std::env::consts::EXE_SUFFIX
+        );
         let fixture = format!("{manifest_dir}/tests/fixtures/mixed");
         let output = std::process::Command::new(&binary)
             .args(["sarif", &fixture])

@@ -248,7 +248,7 @@ jobs:
       # here — that is expected and correct for an ephemeral runner.
       - name: Install Playwright Chromium
         working-directory: apps/web
-        run: bunx playwright install --with-shell chromium
+        run: bunx playwright install --with-deps chromium
 
       - name: Wait for the scanner API on :8190
         run: |
