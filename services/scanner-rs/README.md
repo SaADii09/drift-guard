@@ -18,8 +18,9 @@ ordering — scans are reproducible and benchmark-comparable (Step 4).
 | `rules.rs` | Rule catalog + evaluators: `evaluate_terraform`, `evaluate_iam`, `evaluate_dockerfile`, `RULE_IDS` |
 | `graph.rs` | Hand-rolled adjacency graph (no petgraph): reference edges (`security_group_ids`, `subnet_id`, `iam_instance_profile`, ARN name matches), VPC containment edges, `shortest_blast_paths` via multi-predecessor BFS from exposure-rule origins |
 | `pipeline.rs` | `scan_path`: recursive deterministic file walk, extension/keyword dispatch, evaluators, graph build, sorted `ScanResult` |
-| `api.rs` | Axum HTTP API (`/health`, `/v1/scan`, `/v1/graph`, `/v1/sarif`) — stub until Step 3 |
-| `main.rs` | CLI: `driftguard scan <PATH> [--json]` |
+| `api.rs` | Axum HTTP API: `/health`, `POST /v1/scan`, `GET /v1/graph`, `GET /v1/sarif` (hand-rolled CORS, scans via `spawn_blocking`) |
+| `sarif.rs` | SARIF 2.1.0 conversion: `to_sarif(result, tool_name) -> serde_json::Value` (18 rule descriptors, severity→level mapping, pass-result on clean scans) |
+| `main.rs` | CLI: `driftguard scan <PATH> [--json]`, `driftguard sarif <PATH>`, `driftguard serve [--port 8190]` |
 
 ## Usage
 
@@ -33,11 +34,55 @@ driftguard scan ./iac
 # scan a single file
 driftguard scan main.tf --json
 
+# SARIF 2.1.0 export to stdout
+driftguard sarif ./iac
+
+# HTTP API on 127.0.0.1:8190 (override with DRIFTGUARD_PORT)
+driftguard serve
+driftguard serve --port 8190
+
 driftguard --version
 ```
 
-CLI/HTTP surface lands across Step 2 (CLI) and Step 3 (Axum API + SARIF 2.1.0 export).
 Backend port: `8190` (project-isolated).
+
+## HTTP API
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/health` | GET | `{"status":"ok","service":"driftguard-scanner","version":"0.1.0"}` |
+| `/v1/scan` | POST | Body `{"path":"..."}` or `{"paths":["...","..."]}` → merged `ScanResult` JSON (findings sorted, graphs unioned) |
+| `/v1/graph?path=...` | GET | `GraphData` JSON (nodes, edges, `shortest_blast_paths`) |
+| `/v1/sarif?path=...` | GET | SARIF 2.1.0 JSON (driver with 18 rule descriptors + results) |
+
+Error responses: `{"error":"<code>","detail":"..."}` with `400 bad_request`
+(malformed body / missing path), `404 not_found` (nonexistent path),
+`500 internal`. CORS headers (`Access-Control-Allow-Origin: *` +
+`GET,POST,OPTIONS` + `Content-Type`) on every response; `OPTIONS` → 204.
+
+```bash
+curl http://127.0.0.1:8190/health
+curl -X POST http://127.0.0.1:8190/v1/scan -H 'Content-Type: application/json' \
+  -d '{"path":"tests/fixtures/mixed"}'
+curl "http://127.0.0.1:8190/v1/graph?path=tests/fixtures/mixed"
+curl "http://127.0.0.1:8190/v1/sarif?path=tests/fixtures/mixed"
+```
+
+## SARIF Export
+
+```rust
+let result = scan_path(Path::new("./iac"))?;
+let sarif = driftguard_scanner::sarif::to_sarif(&result, "DriftGuard");
+```
+
+- Schema: `https://json.schemastore.org/sarif-2.1.0.json`, `version "2.1.0"`.
+- `runs[0].tool.driver.rules[]` — one descriptor per `RULE_IDS` entry (18), in catalog order.
+- `runs[0].results[]` — one per finding, in the engine's deterministic sort order;
+  `ruleId`/`ruleIndex`, `level` (Critical/High → `error`, Medium → `warning`,
+  Low → `note`), `message.text`, `artifactLocation.uri` (forward slashes) +
+  `region.startLine` when known, `columnKind: "utf16CodeUnits"`.
+- Clean scan → one synthetic `kind: "pass"` result (GitHub Code Scanning expects
+  at least one result).
 
 ## Rule Catalog (18 rules)
 
