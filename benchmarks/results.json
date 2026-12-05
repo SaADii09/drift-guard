@@ -1,8 +1,8 @@
 {
   "binary": "services/scanner-rs/target/release/driftguard.exe",
   "build": {
-    "built": true,
-    "release_build_ms": 69577.123,
+    "built": false,
+    "release_build_ms": 0.0,
     "tail": ""
   },
   "determinism": {
@@ -23,18 +23,18 @@
   "expected_findings": 19,
   "fixture_dir": "benchmarks/fixtures/terragoat-equiv",
   "fixture_file_count": 16,
-  "generated_at": "2026-12-05T01:14:11.337879+00:00",
+  "generated_at": "2026-12-05T18:02:00.463648+00:00",
   "memory": {
     "memory_method": "ctypes psapi GetProcessMemoryInfo PeakWorkingSetSize (bytes) \u2014 stdlib fallback because CPython's resource module does not exist on Windows",
-    "peak_child_rss_bytes": 4993024,
-    "peak_child_rss_delta_bytes": 16384,
+    "peak_child_rss_bytes": 4972544,
+    "peak_child_rss_delta_bytes": 0,
     "peak_child_rss_raw_unit": "bytes (GetProcessMemoryInfo PeakWorkingSetSize)",
     "per_run_peak_child_rss_bytes": [
-      4976640,
-      4993024,
-      4984832,
-      4993024,
-      4988928
+      4972544,
+      4960256,
+      4968448,
+      4964352,
+      4960256
     ],
     "unit_note": "Windows CPython has no `resource` module, so peak RSS comes from ctypes GetProcessMemoryInfo(PeakWorkingSetSize): peak WORKING SET in BYTES (physical memory; commit would be PeakPagefileUsage)."
   },
@@ -178,51 +178,51 @@
       "exit_code": 0,
       "findings": 19,
       "index": 1,
-      "peak_child_rss_bytes": 4976640,
+      "peak_child_rss_bytes": 4972544,
       "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
-      "wall_ms": 14.176
+      "wall_ms": 13.186
     },
     {
       "exit_code": 0,
       "findings": 19,
       "index": 2,
-      "peak_child_rss_bytes": 4993024,
+      "peak_child_rss_bytes": 4960256,
       "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
-      "wall_ms": 13.141
+      "wall_ms": 13.439
     },
     {
       "exit_code": 0,
       "findings": 19,
       "index": 3,
-      "peak_child_rss_bytes": 4984832,
+      "peak_child_rss_bytes": 4968448,
       "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
-      "wall_ms": 13.134
+      "wall_ms": 14.207
     },
     {
       "exit_code": 0,
       "findings": 19,
       "index": 4,
-      "peak_child_rss_bytes": 4993024,
+      "peak_child_rss_bytes": 4964352,
       "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
-      "wall_ms": 12.607
+      "wall_ms": 13.713
     },
     {
       "exit_code": 0,
       "findings": 19,
       "index": 5,
-      "peak_child_rss_bytes": 4988928,
+      "peak_child_rss_bytes": 4960256,
       "stdout_sha256": "32b97597ede4ee999b5f223c540cab5eca2f2f30dc6be00145aec61c414e3bf8",
-      "wall_ms": 13.03
+      "wall_ms": 14.29
     }
   ],
   "schema": "driftguard-benchmark/1",
   "timing_ms": {
-    "max": 14.176,
-    "mean": 13.218,
-    "median": 13.134,
-    "min": 12.607,
+    "max": 14.29,
+    "mean": 13.767,
+    "median": 13.713,
+    "min": 13.186,
     "runs": 5
   },
   "tool": "driftguard scan <fixture_dir> --json (release binary)",
-  "warmup_wall_ms": 20.687
+  "warmup_wall_ms": 16.729
 }
