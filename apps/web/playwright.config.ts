@@ -58,12 +58,35 @@ export default defineConfig({
 
   projects: [
     {
+      // The canonical desktop capture — runs the full suite and writes the six
+      // baseline screenshots (names unchanged since the pre-rebuild suite).
       name: "chromium",
       use: {
         browserName: "chromium",
         headless: true,
         viewport: { width: 1440, height: 900 },
       },
+    },
+    {
+      // Task #23 Stage 3: tablet and mobile run the responsive-overflow spec
+      // only, so the six named screenshots keep their desktop meaning while
+      // every viewport still gets the `scrollWidth <= innerWidth` assertion.
+      name: "tablet",
+      use: {
+        browserName: "chromium",
+        headless: true,
+        viewport: { width: 768, height: 1024 },
+      },
+      testMatch: /responsive-overlap\.spec\.ts/,
+    },
+    {
+      name: "mobile",
+      use: {
+        browserName: "chromium",
+        headless: true,
+        viewport: { width: 390, height: 844 },
+      },
+      testMatch: /responsive-overlap\.spec\.ts/,
     },
   ],
 
