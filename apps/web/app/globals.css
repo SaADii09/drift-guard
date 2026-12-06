@@ -544,20 +544,23 @@ input:focus-visible,
 
 .banner {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  max-width: 100%;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: var(--panel);
   font-size: var(--text-sm);
-  white-space: nowrap;
 }
 
 .banner__body {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .banner__dot {
@@ -1399,9 +1402,14 @@ input:focus-visible,
   color: var(--danger);
 }
 
-/* ── Responsive — tokenised breakpoints, zero horizontal overflow at 375 ───*/
+/* ── Responsive — literal breakpoints, zero horizontal overflow at 375 ──────
+   NOTE: `var()` is NOT valid inside a media-query condition (custom properties
+   are substituted at computed-value time, long after the query is evaluated),
+   so the breakpoints are literal px here. --bp-tablet / --bp-mobile above are
+   documentation of the values; this comment exists to stop anyone re-tokenising
+   them into dead CSS. */
 
-@media (max-width: var(--bp-tablet)) {
+@media (max-width: 1080px) {
   .dashboard {
     padding: var(--space-5) var(--space-4) var(--space-6);
   }
@@ -1416,7 +1424,7 @@ input:focus-visible,
   }
 }
 
-@media (max-width: var(--bp-mobile)) {
+@media (max-width: 720px) {
   .dashboard {
     padding: var(--space-4) var(--space-3) var(--space-5);
     gap: var(--space-3);
