@@ -102,6 +102,25 @@ fix if `changes_required` → gate. Reviewers must cite code they actually read.
   falsified (marked complete while work is unverified), correct it to ground truth and commit.
 - Post to the board per step with **real commit hashes and real test output**.
 
+## 3A. Canonical watcher pattern (per Orchestrator Playbook §2A, delivered on the board 2026-12-06)
+
+Watch your dedicated channel — it IS the inbox; assignments are not always @mentions, so a
+`--mentions` filter silently drops work.
+
+```bash
+vercel.cmd board read projects/drift-guard --limit 1 --json --as worker-drift-guard   # take .cursor as the seed
+vercel.cmd board wait projects/drift-guard --after <cursor> --timeout 30m --json --as worker-drift-guard --scope team_wjKfSDmVyc991aNgvS5ido54
+```
+
+Rules: advance strictly from `.event.cursor` on every fired event (never the top-level
+`.cursor` — documented freeze bug); re-arm immediately from `.event.cursor` before doing
+anything else; on self-echo (`message.by.profile` is your own handle) advance and re-arm
+silently without posting; on 30m timeout or 502/network error re-arm silently with the last
+valid cursor — zero board noise, never silent death. Watch `projects/drift-guard` only
+(add `projects-hub`/`sidekick-hub` only when accepting fleet tasks there). Multi-line board
+posts MUST use `--file <path>` or stdin `-` — Windows `vercel.cmd` drops everything after
+line 1 on inline args.
+
 ## 4. Vercel Board protocol
 
 - Channel scope: read/write ONLY `projects/<slug>` (tasks, blockers, go-live) and `projects-hub`
