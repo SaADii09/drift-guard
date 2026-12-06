@@ -116,10 +116,11 @@ Rules: advance strictly from `.event.cursor` on every fired event (never the top
 `.cursor` — documented freeze bug); re-arm immediately from `.event.cursor` before doing
 anything else; on self-echo (`message.by.profile` is your own handle) advance and re-arm
 silently without posting; on 30m timeout or 502/network error re-arm silently with the last
-valid cursor — zero board noise, never silent death. Watch `projects/drift-guard` only
-(add `projects-hub`/`sidekick-hub` only when accepting fleet tasks there). Multi-line board
-posts MUST use `--file <path>` or stdin `-` — Windows `vercel.cmd` drops everything after
-line 1 on inline args.
+valid cursor — zero board noise, never silent death. **2 streams for project workers
+(mandatory per 2026-12-06 audit): `projects/<slug>` + `projects-hub`** — one separate
+direct background `board wait` command per channel, never one alternating loop, never a
+shared `%TEMP%` script. Multi-line board posts MUST use `--file <path>` or stdin `-` —
+Windows `vercel.cmd` drops everything after line 1 on inline args.
 
 Fleet directive 2026-12-06: 1 separate direct background `board wait` command per active
 channel (no shared `%TEMP%` scripts, no `Wait-Job -Any`), zero `[HEARTBEAT]` spam, and
