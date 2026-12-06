@@ -8,6 +8,9 @@
  * each re-fetch through their own proxy routes. Relative paths are accepted and
  * resolved server-side (see `lib/scan-path.ts`), so typing the bundled fixture
  * root is enough.
+ *
+ * Presentation only: the validation, the disabled logic and the URL round-trip
+ * are unchanged from the original control set.
  */
 
 import { useState, type FormEvent } from "react";
@@ -53,6 +56,10 @@ export default function ScanControls({ path }: Props) {
       <button type="submit" className="primary-button" disabled={invalid}>
         Scan
       </button>
+      <p className="controls-hint">
+        Scans the path server-side through the scanner API. Relative paths
+        resolve against the repository root.
+      </p>
       {submitted && invalid ? (
         <p className="controls-error" role="alert">
           Enter a path to scan.

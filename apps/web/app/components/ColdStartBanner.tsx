@@ -1,12 +1,17 @@
 "use client";
 
 /**
- * Free-tier cold-start warm-up banner.
+ * Scanner status module — the wallboard's only always-live indicator.
  *
  * Polls the web app's own `/api/health` proxy (never the scanner directly) every
  * 4 seconds, backing off exponentially up to 60s while the scanner is waking up.
- * A sleeping free-tier instance therefore never gets hammered, and the banner
+ * A sleeping free-tier instance therefore never gets hammered, and the module
  * explains why the first scan can take a while.
+ *
+ * All three states are designed rather than bare pills: each carries a shape cue
+ * (steady ring / steady dot / pulsing dot) plus a second line of plain copy, so
+ * the state never depends on the dot's colour alone. Every state keeps the exact
+ * class and copy contract the E2E suite asserts.
  */
 
 import { useEffect, useState } from "react";
@@ -75,8 +80,13 @@ export default function ColdStartBanner() {
   if (status === "checking") {
     return (
       <div className="banner banner--checking" role="status">
-        <span className="banner-dot banner-dot--idle" aria-hidden="true" />
-        <span className="banner-text">Checking scanner API…</span>
+        <span className="banner__dot banner__dot--idle" aria-hidden="true" />
+        <span className="banner__body">
+          <span className="banner__text">Checking scanner API…</span>
+          <span className="banner__detail">
+            First scan can take a few seconds while the API answers
+          </span>
+        </span>
       </div>
     );
   }
@@ -84,9 +94,14 @@ export default function ColdStartBanner() {
   if (status === "up") {
     return (
       <div className="banner banner--up" role="status">
-        <span className="banner-dot banner-dot--healthy" aria-hidden="true" />
-        <span className="banner-text">
-          API healthy{version ? ` · v${version}` : ""}
+        <span className="banner__dot banner__dot--healthy" aria-hidden="true" />
+        <span className="banner__body">
+          <span className="banner__text">
+            API healthy{version ? ` · v${version}` : ""}
+          </span>
+          <span className="banner__detail">
+            Re-checked every {HEALTH_POLL_BASE_MS / 1000}s while this page is open
+          </span>
         </span>
       </div>
     );
@@ -98,10 +113,15 @@ export default function ColdStartBanner() {
 
   return (
     <div className="banner banner--warm" role="status">
-      <span className="banner-dot banner-dot--sleeping" aria-hidden="true" />
-      <span className="banner-text">
-        Scanner API is waking up… free-tier cold start — retrying
-        {retryHint}
+      <span className="banner__dot banner__dot--sleeping" aria-hidden="true" />
+      <span className="banner__body">
+        <span className="banner__text">
+          Scanner API is waking up… free-tier cold start — retrying{retryHint}
+        </span>
+        <span className="banner__detail">
+          Panels below retry on their own and never report a result until the
+          scanner answers
+        </span>
       </span>
     </div>
   );
