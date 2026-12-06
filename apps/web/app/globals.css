@@ -136,10 +136,10 @@ a {
   /* Elevation — a real depth system (dimension 3): layered shadows that
      degrade to hairlines in print, plus a whisper-bright top edge so panels
      read as lifted surfaces rather than flat shade swaps. */
-  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.02) inset,
-    0 8px 24px -12px rgba(0, 0, 0, 0.55);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.025) inset,
-    0 2px 8px -4px rgba(0, 0, 0, 0.45);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.03) inset,
+    0 12px 32px -16px rgba(0, 0, 0, 0.7);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset,
+    0 4px 12px -6px rgba(0, 0, 0, 0.55);
 
   /* Z scale. */
   --z-content: 1;
@@ -364,7 +364,7 @@ input:focus-visible,
   padding: var(--space-6) var(--space-5) var(--space-7);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 /* Masthead — the single focal point of the wallboard (audit dimension 5).
@@ -411,14 +411,17 @@ input:focus-visible,
   font-weight: 700;
   line-height: var(--leading-tight);
   letter-spacing: -0.01em;
+  text-wrap: balance; /* controlled rag on the one hero line */
+  max-width: 34ch;
 }
 
 .masthead__subtitle {
-  margin: var(--space-2) 0 0;
+  margin: var(--space-3) 0 0;
   color: var(--muted);
   font-size: var(--text-md);
   line-height: var(--leading-snug);
-  max-width: 68ch;
+  max-width: 68ch; /* controlled measure: 60-75ch rubric window */
+  text-wrap: pretty;
 }
 
 /* ── Panels ────────────────────────────────────────────────────────────────*/
@@ -426,6 +429,9 @@ input:focus-visible,
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
+  /* Lighter top edge = the surface reads as lifted (depth that survives
+     print, since the hairline stays when shadows drop). */
+  border-top-color: color-mix(in srgb, var(--border-strong) 55%, var(--border));
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow-panel);
@@ -447,7 +453,7 @@ input:focus-visible,
   font-family: var(--font-sans);
   font-size: var(--text-md);
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
 
 .panel-meta {
@@ -464,7 +470,7 @@ input:focus-visible,
 }
 
 .panel-body {
-  padding: var(--space-4);
+  padding: var(--space-5);
 }
 
 /* ── Designed async states (loading / empty / error) ────────────────────────
@@ -495,6 +501,7 @@ input:focus-visible,
   font-size: var(--text-base);
   line-height: var(--leading-snug);
   max-width: 68ch;
+  text-wrap: pretty;
 }
 
 .state__detail {
@@ -877,10 +884,11 @@ input:focus-visible,
 }
 
 .graph-empty__body {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-3);
   color: var(--muted);
   font-size: var(--text-base);
   line-height: var(--leading-snug);
+  text-wrap: pretty;
 }
 
 .graph-empty__hint {
