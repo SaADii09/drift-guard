@@ -77,7 +77,9 @@ export default defineConfig({
         headless: true,
         viewport: { width: 768, height: 1024 },
       },
-      testMatch: /responsive-overlap\.spec\.ts/,
+      // Both contract specs run at every viewport; the six baseline
+      // screenshot specs stay desktop-only so their captures keep one meaning.
+      testMatch: /responsive-overlap\.spec\.ts|interaction-a11y\.spec\.ts/,
     },
     {
       name: "mobile",
@@ -86,7 +88,7 @@ export default defineConfig({
         headless: true,
         viewport: { width: 390, height: 844 },
       },
-      testMatch: /responsive-overlap\.spec\.ts/,
+      testMatch: /responsive-overlap\.spec\.ts|interaction-a11y\.spec\.ts/,
     },
   ],
 
@@ -104,11 +106,15 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      // Next.js dev server on the dedicated drift-guard web port.
-      command: "bun run dev -p 3190",
+      // Production artefact, not dev: the playbook (§5.2) requires screenshots
+      // and measurements from a built `next start` server — dev-mode CSS
+      // injection causes a style-less first paint that inflates CLS and is not
+      // what ships. The build runs as part of the webServer command so a fresh
+      // checkout needs no separate step.
+      command: `bun run build && bun run start -p ${WEB_PORT}`,
       url: `http://127.0.0.1:${WEB_PORT}`,
       reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
+      timeout: 240_000,
       stdout: "pipe",
       stderr: "pipe",
     },

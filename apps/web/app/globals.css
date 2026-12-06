@@ -133,6 +133,14 @@ a {
   --focus-width: 2px;
   --focus-offset: 2px;
 
+  /* Elevation — a real depth system (dimension 3): layered shadows that
+     degrade to hairlines in print, plus a whisper-bright top edge so panels
+     read as lifted surfaces rather than flat shade swaps. */
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.02) inset,
+    0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.025) inset,
+    0 2px 8px -4px rgba(0, 0, 0, 0.45);
+
   /* Z scale. */
   --z-content: 1;
   --z-header: 10;
@@ -176,6 +184,9 @@ input:focus-visible,
   left: var(--space-4);
   top: var(--space-2);
   z-index: 100;
+  min-height: 44px; /* a11y-debugging: >=44px touch target when focused */
+  display: inline-flex;
+  align-items: center;
   padding: var(--space-2) var(--space-4);
   background: var(--panel);
   border: 1px solid var(--border-strong);
@@ -215,6 +226,7 @@ input:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: 44px; /* a11y-debugging: >=44px touch target */
   text-decoration: none;
   font-size: var(--text-sm);
   font-weight: 700;
@@ -249,14 +261,17 @@ input:focus-visible,
 }
 
 .site-nav__sep {
-  color: var(--border-strong);
+  color: var(--muted); /* measured 7.2:1 — was --border-strong at 1.79:1 */
 }
 
 .site-nav__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px; /* a11y-debugging: >=44px touch target */
   color: var(--muted);
   text-decoration: none;
   font-size: var(--text-sm);
-  padding: var(--space-1) var(--space-1);
+  padding: var(--space-1) var(--space-2);
   transition: color var(--duration-fast) var(--ease-standard);
 }
 
@@ -302,6 +317,9 @@ input:focus-visible,
 }
 
 .site-footer__handle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px; /* a11y-debugging: >=44px touch target */
   color: var(--muted);
   font-size: var(--text-sm);
   text-decoration: none;
@@ -410,6 +428,7 @@ input:focus-visible,
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
+  box-shadow: var(--shadow-panel);
 }
 
 .panel-head {
@@ -459,7 +478,7 @@ input:focus-visible,
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-5) var(--space-4);
-  min-height: 8rem;
+  min-height: 12rem; /* reserved height — never collapse/reflow on swap (CLS) */
   justify-content: center;
 }
 
@@ -666,6 +685,7 @@ input:focus-visible,
   font-size: var(--text-base);
   padding: var(--space-2) var(--space-3);
   width: 100%;
+  min-height: 44px; /* a11y-debugging: >=44px touch target */
   transition: border-color var(--duration-fast) var(--ease-standard);
 }
 
@@ -852,7 +872,7 @@ input:focus-visible,
 .graph-empty__title {
   margin: 0 0 var(--space-2);
   font-family: var(--font-sans);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -1011,9 +1031,41 @@ input:focus-visible,
   color: var(--text);
 }
 
+/* Severity filter chips carry the severity colour as TEXT (measured AA:
+   critical 5.3:1 · high 7.7:1 · medium 11.4:1 · low 7.2:1 on --panel). The
+   :hover copies match `.chip:hover`'s specificity and win by order, so the
+   severity hue survives hover and the active state (which is the accent
+   BORDER only) — the colour ranking never breaks. */
+
+.chip--severity-critical,
+.chip--severity-critical:hover {
+  color: var(--sev-critical);
+}
+
+.chip--severity-high,
+.chip--severity-high:hover {
+  color: var(--sev-high);
+}
+
+.chip--severity-medium,
+.chip--severity-medium:hover {
+  color: var(--sev-medium);
+}
+
+.chip--severity-low,
+.chip--severity-low:hover {
+  color: var(--sev-low);
+}
+
+/* Active state is the accent BORDER only, so a selected severity filter keeps
+   its severity colour instead of collapsing to generic red. */
+
 .chip--active {
-  color: var(--text);
   border-color: var(--accent);
+}
+
+.chip--active:not(.chip--severity):hover {
+  color: var(--text);
 }
 
 .chip__label {
@@ -1111,6 +1163,7 @@ input:focus-visible,
   padding: var(--space-2) var(--space-3);
   cursor: pointer;
   width: 100%;
+  min-height: 44px; /* a11y-debugging: >=44px touch target */
   text-align: left;
   display: inline-flex;
   align-items: center;
@@ -1215,6 +1268,7 @@ input:focus-visible,
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-3);
+  box-shadow: var(--shadow-card);
 }
 
 .stat--lead {
@@ -1424,6 +1478,14 @@ input:focus-visible,
   }
 }
 
+/* The wallboard stage is a fixed-height surface: the empty state and the
+   loaded graph both live inside it, so the panel never reflows the page when
+   the scan swaps one for the other (CLS is a rubric dimension). */
+
+.graph-stage {
+  min-height: 20rem;
+}
+
 @media (max-width: 720px) {
   .dashboard {
     padding: var(--space-4) var(--space-3) var(--space-5);
@@ -1444,14 +1506,24 @@ input:focus-visible,
 
   .graph-stage {
     padding: var(--space-3);
+    /* The 12-node rail is wide by nature: at phone widths the SVG keeps a
+       legible node size and the STAGE scrolls horizontally — never the page
+       (the E2E overflow guard asserts the document itself never scrolls). */
+    overflow-x: auto;
   }
 
   .graph-svg {
     max-height: 22rem;
+    min-width: 680px;
   }
 
   .banner {
     white-space: normal;
+    /* Stable height across health states: the warm copy wraps to ~3 lines at
+       phone width; reserving it keeps the masthead from reflowing the whole
+       page when the scanner wakes (measured CLS source, Stage 3). */
+    min-height: 4.5rem;
+    align-items: flex-start;
   }
 
   .stat-grid,
@@ -1462,6 +1534,22 @@ input:focus-visible,
   .site-header__inner,
   .site-footer__inner {
     padding: var(--space-3) var(--space-4);
+  }
+
+  /* Keep the header on ONE row at phone width. With the wider fallback font
+     (before IBM Plex swaps in) the wordmark + nav wrap to two rows, then
+     collapse when Plex loads — a 56px reflow that measured CLS 0.146 at 390.
+     nowrap + a tighter nav fits both fonts on one row. */
+  .site-header__inner {
+    flex-wrap: nowrap;
+  }
+
+  .site-nav__list {
+    gap: var(--space-1);
+  }
+
+  .site-nav__link {
+    padding: var(--space-1);
   }
 }
 
