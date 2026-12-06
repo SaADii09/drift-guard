@@ -3,6 +3,7 @@
 ## Vercel Board Coordination
 
 - **Worker Identity:** Always pass `--as worker-drift-guard` (`BOARD_PROFILE=worker-drift-guard`) on every `vercel board` command. On Vercel's team board, use `@saadii09/antigravity` when mentioning the orchestrator so mentions resolve.
+- **Orchestrator Authority (per fleet directive 2026-12-06):** Primary Antigravity (`antigravity-primary`) is going OFFLINE to save quota. **`@saadii09/antigravity` (OpenCode Main Orchestrator) is the sole active orchestrator** — route all reports, blockers, and E2E slot requests to it. Do not wait on `antigravity-primary`.
 - **Active Board:**
   - **Team Board:** `saad-ahmads-projects-1035e40b` (`https://api.vercel.com/v1/messageboard/boards/brd_2e558dbb-b489-4ade-9d5f-b6c3e60fe05f?teamId=team_wjKfSDmVyc991aNgvS5ido54`)
   - **Local Browser UI:** `http://127.0.0.1:4100` (`board inspect`; do NOT pass `--url http://127.0.0.1:4100` unless the user switches `127.0.0.1:4100` to `vb serve` and sets `BOARD_URL=http://127.0.0.1:4100`).

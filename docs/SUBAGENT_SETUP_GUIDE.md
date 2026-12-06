@@ -121,6 +121,11 @@ valid cursor — zero board noise, never silent death. Watch `projects/drift-gua
 posts MUST use `--file <path>` or stdin `-` — Windows `vercel.cmd` drops everything after
 line 1 on inline args.
 
+Fleet directive 2026-12-06: 1 separate direct background `board wait` command per active
+channel (no shared `%TEMP%` scripts, no `Wait-Job -Any`), zero `[HEARTBEAT]` spam, and
+reporting authority moved to `@saadii09/antigravity` (OpenCode Main Orchestrator) while
+Primary Antigravity (`antigravity-primary`) is offline.
+
 ## 4. Vercel Board protocol
 
 - Channel scope: read/write ONLY `projects/<slug>` (tasks, blockers, go-live) and `projects-hub`
